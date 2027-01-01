@@ -22,6 +22,7 @@ interface Board2DProps {
   lastRoll: RollResult | null;
   busyAction: string | null;
   liveMode: boolean;
+  compactMobileLandscape?: boolean;
 }
 
 const PIP_POSITIONS: Record<number, number[]> = {
@@ -69,6 +70,7 @@ export default function Board2D({
   lastRoll,
   busyAction,
   liveMode,
+  compactMobileLandscape = false,
 }: Board2DProps) {
   const propByTile = new Map<number, Property>();
   for (const p of properties) {
@@ -107,7 +109,13 @@ export default function Board2D({
   }
 
   return (
-    <div className="w-full max-w-[min(660px,calc(100dvh-115px))] landscape:max-lg:w-[min(calc(100dvh-48px),56vw)] lg:w-full lg:max-w-[min(660px,calc(100dvh-115px))] mx-auto select-none">
+    <div
+      className={`w-full max-w-[min(660px,calc(100dvh-115px))] lg:w-full lg:max-w-[min(660px,calc(100dvh-115px))] mx-auto select-none transition-all duration-300 ${
+        compactMobileLandscape
+          ? "landscape:max-lg:w-[min(calc(100dvh-50px),44vw)]"
+          : "landscape:max-lg:w-[min(calc(100dvh-48px),82vw)]"
+      }`}
+    >
       {/* Moldura luxuosa do tabuleiro */}
       <div className="relative aspect-square w-full rounded-[22px] border border-amber-500/25 bg-gradient-to-br from-slate-900 via-[#0a1020] to-slate-950 p-1.5 sm:p-2 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.85)] ring-1 ring-white/5">
         <div className="grid grid-cols-11 grid-rows-11 gap-0.5 sm:gap-1 h-full w-full">

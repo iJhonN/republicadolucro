@@ -184,6 +184,7 @@ export default function GameRoomClient({
   const [chatInput, setChatInput] = useState("");
   const [chatRecipientId, setChatRecipientId] = useState<string>("");
   const [chatOpen, setChatOpen] = useState(false);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [lastReadMsgCount, setLastReadMsgCount] = useState(initialMessages.length);
   const [newsHeadline, setNewsHeadline] = useState("");
   const [newsBody, setNewsBody] = useState("");
@@ -1196,8 +1197,14 @@ export default function GameRoomClient({
         </div>
       )}
 
-      {/* Conteúdo principal (lado a lado no celular deitado com barra lateral de botões, e no desktop ocupando toda a largura!) */}
-      <main className="mx-auto max-w-[1440px] px-1.5 sm:px-3 lg:px-4 pt-1.5 lg:pt-2 grid gap-2 lg:gap-3 landscape:grid-cols-[auto_1fr_auto] lg:grid-cols-[auto_1fr] items-start">
+      {/* Conteúdo principal (no celular deitado: tabuleiro expandido por padrão; ao clicar num botão lateral, o tabuleiro encolhe e mostra o painel!) */}
+      <main
+        className={`mx-auto max-w-[1440px] px-1.5 sm:px-3 lg:px-4 pt-1.5 lg:pt-2 grid gap-2 lg:gap-3 lg:grid-cols-[auto_1fr] items-start transition-all duration-300 ${
+          mobilePanelOpen
+            ? "landscape:max-lg:grid-cols-[auto_1fr_auto]"
+            : "landscape:max-lg:grid-cols-[1fr_auto]"
+        }`}
+      >
         {/* Coluna Esquerda: Tabuleiro */}
         <section
           className={
@@ -1214,6 +1221,7 @@ export default function GameRoomClient({
             onSelectTile={(idx) => {
               setSelectedTile(idx);
               setSideTab("guide");
+              setMobilePanelOpen(true);
             }}
             onRoll={handleRollDice}
             onBuyCurrent={handleBuyProperty}
@@ -1221,6 +1229,7 @@ export default function GameRoomClient({
             lastRoll={lastRoll}
             busyAction={busyAction}
             liveMode={activeGame.live_mode}
+            compactMobileLandscape={mobilePanelOpen}
           />
 
           {/* Guia Explicativo da Casa (apenas no celular em pé; no desktop e no celular deitado fica na coluna direita!) */}
@@ -1403,8 +1412,39 @@ export default function GameRoomClient({
           </div>
         </section>
 
-        {/* Coluna Direita: Painéis laterais (no celular deitado usa 100% da altura porque os botões ficam na barra lateral!) */}
-        <aside className="space-y-2.5 landscape:max-lg:max-h-[calc(100dvh-48px)] landscape:max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible pr-0.5 min-w-0">
+        {/* Coluna Direita: Painéis laterais (no celular deitado SÓ aparece quando um botão lateral é apertado!) */}
+        <aside
+          className={`space-y-2.5 landscape:max-lg:max-h-[calc(100dvh-48px)] landscape:max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible pr-0.5 min-w-0 ${
+            mobilePanelOpen
+              ? "landscape:max-lg:block"
+              : "landscape:max-lg:hidden"
+          }`}
+        >
+          {/* Botão rápido para recolher o painel no celular deitado e expandir o tabuleiro de volta */}
+          <div className="hidden landscape:max-lg:flex items-center justify-between rounded-xl border border-white/10 bg-slate-900/90 px-2.5 py-1 text-[11px]">
+            <span className="font-bold text-slate-300 uppercase tracking-wider">
+              {sideTab === "guide"
+                ? "📍 Casa"
+                : sideTab === "crime"
+                ? "⚖️ Crime"
+                : sideTab === "politics"
+                ? "🗳️ Política"
+                : sideTab === "market"
+                ? "🔨 Mercado"
+                : sideTab === "ranking"
+                ? "🏆 Ranking"
+                : sideTab === "properties"
+                ? "🏢 Imóveis"
+                : "📰 Jornal"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobilePanelOpen(false)}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-200 cursor-pointer"
+            >
+              <X className="h-3 w-3" /> Fechar
+            </button>
+          </div>
           {/* Seletor de abas horizontal APENAS no desktop (no celular deitado virou barra lateral vertical!) */}
           <div className="hidden lg:flex gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[11px] sticky top-0 z-10 backdrop-blur">
             <button
@@ -2224,7 +2264,7 @@ export default function GameRoomClient({
               ["news", "Jornal", Newspaper],
             ] as const
           ).map(([id, label, Icon]) => {
-            const isSelected = sideTab === id;
+            const isSelected = mobilePanelOpen && sideTab === id;
             const badgeCount =
               id === "market"
                 ? auctions.filter((a) => !a.settled).length +
@@ -2245,8 +2285,13 @@ export default function GameRoomClient({
                 key={id}
                 type="button"
                 onClick={() => {
-                  setSideTab(id);
-                  setActiveTab(id === "guide" ? "board" : id);
+                  if (mobilePanelOpen && sideTab === id) {
+                    setMobilePanelOpen(false);
+                  } else {
+                    setSideTab(id);
+                    setActiveTab(id === "guide" ? "board" : id);
+                    setMobilePanelOpen(true);
+                  }
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 min-w-[48px] text-[9px] font-bold transition cursor-pointer ${
                   isSelected
