@@ -5,7 +5,9 @@ import type {
   Auction,
   ChatMessage,
   Contract,
+  CourtCase,
   Election,
+  Evidence,
   Game,
   GameEvent,
   Loan,
@@ -46,6 +48,8 @@ export default async function GamePage({ params }: GamePageProps) {
     electionsRes,
     lawsRes,
     tendersRes,
+    evidenceRes,
+    casesRes,
   ] = await Promise.all([
     supabase.from("games").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -97,6 +101,18 @@ export default async function GamePage({ params }: GamePageProps) {
       .eq("game_id", id)
       .order("created_at", { ascending: false })
       .limit(20),
+    supabase
+      .from("evidence")
+      .select("*")
+      .eq("game_id", id)
+      .order("created_at", { ascending: false })
+      .limit(40),
+    supabase
+      .from("cases")
+      .select("*")
+      .eq("game_id", id)
+      .order("created_at", { ascending: false })
+      .limit(30),
   ]);
 
   if (!gameRes.data) {
@@ -123,6 +139,8 @@ export default async function GamePage({ params }: GamePageProps) {
       initialLaws={(lawsRes.data as TaxLaws | null) ?? null}
       initialTenders={(tendersRes.data ?? []) as Tender[]}
       initialProposals={(proposalsRes.data ?? []) as Proposal[]}
+      initialEvidence={(evidenceRes.data ?? []) as Evidence[]}
+      initialCases={(casesRes.data ?? []) as CourtCase[]}
       currentUserId={user.id}
     />
   );

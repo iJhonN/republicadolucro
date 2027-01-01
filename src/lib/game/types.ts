@@ -219,3 +219,26 @@ export interface Proposal {
   score: number | null;
   created_at: string;
 }
+
+export interface Evidence {
+  id: string;
+  game_id: string;
+  secret_act_id: string;
+  discovered_by: string | null;
+  clue_text: string;
+  is_public: boolean;
+  created_at: string;
+}
+
+export interface CourtCase {
+  id: string;
+  game_id: string;
+  defendant_player_id: string;
+  accuser_player_id: string | null;
+  judge_player_id: string | null;
+  status: "open" | "verdict" | "dismissed";
+  verdict: string | null;
+  fine_amount: number;
+  closes_at: string;
+  created_at: string;
+}

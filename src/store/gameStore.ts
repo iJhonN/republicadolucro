@@ -3,7 +3,9 @@ import type {
   Auction,
   ChatMessage,
   Contract,
+  CourtCase,
   Election,
+  Evidence,
   Game,
   GameEvent,
   Loan,
@@ -28,6 +30,8 @@ interface GameState {
   laws: TaxLaws | null;
   tenders: Tender[];
   proposals: Proposal[];
+  evidence: Evidence[];
+  cases: CourtCase[];
   currentUserId: string | null;
   selectedTile: number | null;
   lastRoll: RollResult | null;
@@ -47,6 +51,8 @@ interface GameState {
     laws: TaxLaws | null;
     tenders: Tender[];
     proposals: Proposal[];
+    evidence: Evidence[];
+    cases: CourtCase[];
     currentUserId: string;
   }) => void;
   setGame: (game: Game) => void;
@@ -59,6 +65,8 @@ interface GameState {
   setLaws: (laws: TaxLaws) => void;
   upsertTender: (tender: Tender) => void;
   upsertProposal: (proposal: Proposal) => void;
+  upsertEvidence: (ev: Evidence) => void;
+  upsertCase: (c: CourtCase) => void;
   pushEvent: (event: GameEvent) => void;
   pushMessage: (message: ChatMessage) => void;
   setSelectedTile: (tileIndex: number | null) => void;
@@ -83,6 +91,8 @@ export const useGameStore = create<GameState>((set) => ({
   laws: null,
   tenders: [],
   proposals: [],
+  evidence: [],
+  cases: [],
   currentUserId: null,
   selectedTile: null,
   lastRoll: null,
@@ -102,6 +112,8 @@ export const useGameStore = create<GameState>((set) => ({
     laws,
     tenders,
     proposals,
+    evidence,
+    cases,
     currentUserId,
   }) =>
     set({
@@ -117,6 +129,8 @@ export const useGameStore = create<GameState>((set) => ({
       laws,
       tenders,
       proposals,
+      evidence,
+      cases,
       currentUserId,
     }),
 
@@ -202,6 +216,26 @@ export const useGameStore = create<GameState>((set) => ({
         proposals: exists
           ? state.proposals.map((p) => (p.id === proposal.id ? proposal : p))
           : [proposal, ...state.proposals],
+      };
+    }),
+
+  upsertEvidence: (ev) =>
+    set((state) => {
+      const exists = state.evidence.some((e) => e.id === ev.id);
+      return {
+        evidence: exists
+          ? state.evidence.map((e) => (e.id === ev.id ? ev : e))
+          : [ev, ...state.evidence],
+      };
+    }),
+
+  upsertCase: (c) =>
+    set((state) => {
+      const exists = state.cases.some((x) => x.id === c.id);
+      return {
+        cases: exists
+          ? state.cases.map((x) => (x.id === c.id ? c : x))
+          : [c, ...state.cases],
       };
     }),
 

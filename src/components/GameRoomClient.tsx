@@ -20,7 +20,9 @@ import type {
   Auction,
   ChatMessage,
   Contract,
+  CourtCase,
   Election,
+  Evidence,
   Game,
   GameEvent,
   Loan,
@@ -37,6 +39,7 @@ import RulesModal from "@/components/RulesModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import MarketPanel from "@/components/MarketPanel";
 import PoliticsPanel from "@/components/PoliticsPanel";
+import CrimeCourtPanel from "@/components/CrimeCourtPanel";
 import WhileAwayModal from "@/components/WhileAwayModal";
 import {
   ArrowLeft,
@@ -56,6 +59,7 @@ import {
   Newspaper,
   Play,
   RotateCcw,
+  Scale,
   Send,
   Shield,
   Sparkles,
@@ -81,6 +85,8 @@ interface GameRoomClientProps {
   initialLaws: TaxLaws | null;
   initialTenders: Tender[];
   initialProposals: Proposal[];
+  initialEvidence: Evidence[];
+  initialCases: CourtCase[];
   currentUserId: string;
 }
 
@@ -88,6 +94,7 @@ type TabId =
   | "board"
   | "market"
   | "politics"
+  | "crime"
   | "properties"
   | "ranking"
   | "news"
@@ -106,6 +113,8 @@ export default function GameRoomClient({
   initialLaws,
   initialTenders,
   initialProposals,
+  initialEvidence,
+  initialCases,
   currentUserId,
 }: GameRoomClientProps) {
   const {
@@ -121,6 +130,8 @@ export default function GameRoomClient({
     laws,
     tenders,
     proposals,
+    evidence,
+    cases,
     selectedTile,
     lastRoll,
     busyAction,
@@ -136,6 +147,8 @@ export default function GameRoomClient({
     setLaws,
     upsertTender,
     upsertProposal,
+    upsertEvidence,
+    upsertCase,
     pushEvent,
     pushMessage,
     setSelectedTile,
@@ -146,7 +159,14 @@ export default function GameRoomClient({
 
   const [activeTab, setActiveTab] = useState<TabId>("board");
   const [sideTab, setSideTab] = useState<
-    "guide" | "market" | "politics" | "ranking" | "properties" | "news" | "chat"
+    | "guide"
+    | "market"
+    | "politics"
+    | "crime"
+    | "ranking"
+    | "properties"
+    | "news"
+    | "chat"
   >("guide");
   const [chatInput, setChatInput] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
@@ -168,6 +188,8 @@ export default function GameRoomClient({
       laws: initialLaws,
       tenders: initialTenders,
       proposals: initialProposals,
+      evidence: initialEvidence,
+      cases: initialCases,
       currentUserId,
     });
   }, [
@@ -183,6 +205,8 @@ export default function GameRoomClient({
     initialLaws,
     initialTenders,
     initialProposals,
+    initialEvidence,
+    initialCases,
     currentUserId,
     setSnapshot,
   ]);
@@ -323,6 +347,30 @@ export default function GameRoomClient({
           if (payload.new) upsertTender(payload.new as Tender);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "evidence",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertEvidence(payload.new as Evidence);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "cases",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertCase(payload.new as CourtCase);
+        }
+      )
       .subscribe();
 
     return () => {
@@ -339,6 +387,8 @@ export default function GameRoomClient({
     upsertElection,
     setLaws,
     upsertTender,
+    upsertEvidence,
+    upsertCase,
     pushEvent,
     pushMessage,
   ]);
@@ -1211,6 +1261,7 @@ export default function GameRoomClient({
             </button>
             {(
               [
+                ["crime", "Crime", Scale],
                 ["politics", "Política", Vote],
                 ["market", "Mercado", Gavel],
                 ["ranking", "Ranking", Trophy],
@@ -1231,6 +1282,8 @@ export default function GameRoomClient({
                   : id === "politics"
                   ? elections.filter((e) => e.status === "open").length +
                     tenders.filter((t) => t.status === "open").length
+                  : id === "crime"
+                  ? cases.filter((c) => c.status === "open").length
                   : 0;
               return (
                 <button
@@ -1256,6 +1309,23 @@ export default function GameRoomClient({
                 </button>
               );
             })}
+          </div>
+
+          {/* CRIME, DELEGACIA, TRIBUNAL & CADEIA */}
+          <div
+            className={
+              activeTab === "crime" || sideTab === "crime" ? "block" : "hidden"
+            }
+          >
+            <CrimeCourtPanel
+              game={activeGame}
+              me={me}
+              players={activePlayers}
+              evidence={evidence}
+              cases={cases}
+              onToast={showToast}
+              onCaseUpdated={upsertCase}
+            />
           </div>
 
           {/* POLÍTICA (Urna, Cargos, Impostos e Licitações) */}
@@ -1743,10 +1813,11 @@ export default function GameRoomClient({
 
       {/* Navegação inferior no celular em pé (oculta quando deitado para dar 100% de altura ao tabuleiro) */}
       <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-white/10 bg-[#070b14]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] landscape:hidden lg:hidden">
-        <div className="grid grid-cols-7">
+        <div className="flex overflow-x-auto">
           {(
             [
               ["board", "Mapa", MapPin],
+              ["crime", "Crime", Scale],
               ["politics", "Política", Vote],
               ["market", "Mercado", Gavel],
               ["properties", "Imóveis", Building2],
@@ -1762,7 +1833,7 @@ export default function GameRoomClient({
                 setActiveTab(id);
                 if (id !== "board") setSideTab(id);
               }}
-              className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[9px] font-semibold transition cursor-pointer ${
+              className={`flex flex-1 min-w-[52px] flex-col items-center justify-center gap-0.5 py-2.5 text-[9px] font-semibold transition cursor-pointer ${
                 activeTab === id ? "text-emerald-400" : "text-slate-500"
               }`}
             >
