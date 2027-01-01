@@ -18,9 +18,11 @@ import {
   LogOut,
   Plus,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 
 interface LobbyClientProps {
+  currentUserId: string;
   userEmail: string;
   displayName: string;
   avatarEmoji: string;
@@ -28,6 +30,7 @@ interface LobbyClientProps {
 }
 
 export default function LobbyClient({
+  currentUserId,
   userEmail,
   displayName,
   avatarEmoji,
@@ -39,7 +42,7 @@ export default function LobbyClient({
   const [seasonDays, setSeasonDays] = useState(21);
   const [liveMode, setLiveMode] = useState(true);
   const [inviteCode, setInviteCode] = useState("");
-  const [loading, setLoading] = useState<"create" | "join" | null>(null);
+  const [loading, setLoading] = useState<"create" | "join" | string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -94,6 +97,30 @@ export default function LobbyClient({
     await supabase.auth.signOut();
     router.push("/login");
     router.refresh();
+  }
+
+  async function handleDeleteGame(game: Game) {
+    if (
+      !window.confirm(
+        `Fechar e apagar permanentemente a sala "${game.name}"? Todos os dados desta partida serão removidos.`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setLoading(`delete-${game.id}`);
+    try {
+      const supabase = createClient();
+      const { error: rpcError } = await supabase.rpc("delete_game", {
+        p_game_id: game.id,
+      });
+      if (rpcError) throw rpcError;
+      setGames((prev) => prev.filter((item) => item.id !== game.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao apagar sala.");
+    } finally {
+      setLoading(null);
+    }
   }
 
   function copyCode(game: Game) {
@@ -368,12 +395,25 @@ export default function LobbyClient({
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => router.push(`/game/${g.id}`)}
-                    className="shrink-0 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow transition cursor-pointer"
-                  >
-                    Abrir
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {g.host_id === currentUserId && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGame(g)}
+                        disabled={loading !== null}
+                        title="Fechar e apagar sala"
+                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 text-red-300 transition cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => router.push(`/game/${g.id}`)}
+                      className="rounded-xl bg-emerald-600/90 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow transition cursor-pointer"
+                    >
+                      Abrir
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

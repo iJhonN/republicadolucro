@@ -28,6 +28,7 @@ export default async function LobbyPage() {
 
   return (
     <LobbyClient
+      currentUserId={user.id}
       userEmail={user.email ?? ""}
       displayName={profile?.display_name ?? user.email?.split("@")[0] ?? "Cidadão"}
       avatarEmoji={profile?.avatar_emoji ?? "🎩"}

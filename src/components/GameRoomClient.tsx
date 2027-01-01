@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useGameStore } from "@/store/gameStore";
 import {
@@ -65,6 +66,7 @@ import {
   Send,
   Shield,
   Sparkles,
+  Trash2,
   TrendingUp,
   Trophy,
   UserCheck,
@@ -167,6 +169,7 @@ export default function GameRoomClient({
     setToast,
   } = useGameStore();
 
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabId>("board");
   const [sideTab, setSideTab] = useState<
     | "guide"
@@ -243,6 +246,10 @@ export default function GameRoomClient({
           filter: `id=eq.${initialGame.id}`,
         },
         (payload) => {
+          if (payload.eventType === "DELETE") {
+            router.push("/lobby");
+            return;
+          }
           if (payload.new) setGame(payload.new as Game);
         }
       )
@@ -775,6 +782,30 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleDeleteRoom() {
+    if (
+      !window.confirm(
+        `Fechar e apagar permanentemente a sala "${activeGame.name}"? Todos os jogadores serão removidos.`
+      )
+    ) {
+      return;
+    }
+    setBusyAction("delete-room");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("delete_game", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      router.push("/lobby");
+      router.refresh();
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao apagar sala.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   // Tela de Pódio quando a temporada termina
   if (activeGame.status === "finished") {
     const champion = ranking[0];
@@ -935,19 +966,30 @@ export default function GameRoomClient({
           </div>
 
           {isHost ? (
-            <button
-              type="button"
-              onClick={handleStartGame}
-              disabled={busyAction !== null}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 border-b-2 border-emerald-800 transition cursor-pointer"
-            >
-              {busyAction === "start" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Play className="h-4 w-4" />
-              )}
-              Iniciar Temporada ({activeGame.season_days} dias)
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleStartGame}
+                disabled={busyAction !== null}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 border-b-2 border-emerald-800 transition cursor-pointer"
+              >
+                {busyAction === "start" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                Iniciar Temporada ({activeGame.season_days} dias)
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteRoom}
+                disabled={busyAction !== null}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-50 py-2.5 text-xs font-bold text-red-200 transition cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Fechar e Apagar Sala
+              </button>
+            </div>
           ) : (
             <p className="text-center text-xs text-slate-400">
               Aguardando o anfitrião iniciar a partida...
@@ -1141,8 +1183,8 @@ export default function GameRoomClient({
         </div>
       )}
 
-      {/* Conteúdo principal (lado a lado no celular deitado e no desktop!) */}
-      <main className="mx-auto max-w-7xl px-2.5 sm:px-4 pt-2 grid gap-3 landscape:grid-cols-[auto_1fr] lg:grid-cols-[1fr_370px] items-start">
+      {/* Conteúdo principal (lado a lado no celular deitado e no desktop ocupando toda a largura!) */}
+      <main className="mx-auto max-w-[1440px] px-2.5 sm:px-4 pt-2 grid gap-3 landscape:grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr] items-start">
         {/* Coluna Esquerda: Tabuleiro */}
         <section
           className={
@@ -1168,8 +1210,8 @@ export default function GameRoomClient({
             liveMode={activeGame.live_mode}
           />
 
-          {/* Guia Explicativo da Casa (no celular em pé e no desktop grande fica abaixo do tabuleiro; no celular deitado fica na aba Guia ao lado!) */}
-          <div className="mt-3 mx-auto max-w-[660px] landscape:hidden lg:landscape:block rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+          {/* Guia Explicativo da Casa (apenas no celular em pé; no desktop e no celular deitado fica na coluna direita!) */}
+          <div className="mt-3 mx-auto max-w-[660px] landscape:hidden lg:hidden rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-3.5 sm:p-4 space-y-3 shadow-xl">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950 border border-white/10 text-2xl">
@@ -1358,14 +1400,14 @@ export default function GameRoomClient({
                 setSideTab("guide");
                 setActiveTab("board");
               }}
-              className={`flex lg:hidden shrink-0 items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 font-bold transition cursor-pointer ${
+              className={`flex shrink-0 items-center justify-center gap-0.5 rounded-lg px-2.5 py-1.5 font-bold transition cursor-pointer ${
                 sideTab === "guide"
                   ? "bg-amber-500 text-slate-950 shadow"
                   : "text-slate-400 hover:text-white"
               }`}
             >
               <Lightbulb className="h-3 w-3" />
-              <span>Guia</span>
+              <span>Casa</span>
             </button>
             {(
               [
@@ -1489,118 +1531,195 @@ export default function GameRoomClient({
             />
           </div>
 
-          {/* GUIA DA CASA LATERAL (exclusivo para celular deitado, para não precisar rolar a página!) */}
+          {/* GUIA DA CASA LATERAL (visível no celular deitado e no desktop — aproveitando toda a coluna direita!) */}
           <div
             className={
               sideTab === "guide"
-                ? "hidden landscape:block lg:landscape:hidden"
+                ? "hidden landscape:block lg:block"
                 : "hidden"
             }
           >
-            <div className="rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-3 space-y-2.5 shadow-xl text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xl">{inspectedTile.emoji}</span>
+            <div className="rounded-3xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-4 space-y-3 shadow-xl text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950 border border-white/10 text-2xl">
+                    {inspectedTile.emoji}
+                  </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold text-amber-300 uppercase">
-                      {isInspectingCurrentPos
-                        ? "📍 Você está aqui"
-                        : `🔍 Casa #${inspectedTile.index}`}
-                    </p>
-                    <h3 className="font-extrabold text-white truncate">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          isInspectingCurrentPos
+                            ? "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                            : "bg-slate-800 text-slate-300"
+                        }`}
+                      >
+                        {isInspectingCurrentPos
+                          ? "📍 Você está aqui"
+                          : `🔍 Casa #${inspectedTile.index}`}
+                      </span>
+                      {inspectedTile.district && (
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                          style={{
+                            backgroundColor:
+                              DISTRICTS[inspectedTile.district].color,
+                          }}
+                        >
+                          {DISTRICTS[inspectedTile.district].name}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-extrabold text-sm sm:text-base text-white truncate mt-0.5">
                       {inspectedTile.name}
                     </h3>
+                    <p className="text-[11px] text-emerald-300/90 font-semibold">
+                      {inspectedGuide.roleTitle}
+                    </p>
                   </div>
                 </div>
                 {!isInspectingCurrentPos && me && (
                   <button
                     type="button"
                     onClick={() => setSelectedTile(me.position)}
-                    className="shrink-0 rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[10px] font-semibold text-slate-300"
+                    className="shrink-0 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                   >
                     Minha casa
                   </button>
                 )}
               </div>
 
-              <div className="rounded-xl border border-white/5 bg-slate-950/65 p-2 space-y-0.5">
-                <p className="text-[10px] font-bold uppercase text-slate-400">
-                  O que é?
-                </p>
-                <p className="text-[11px] text-slate-200 leading-snug">
-                  {inspectedGuide.whatIsIt}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-white/5 bg-slate-950/65 p-2.5 space-y-1">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    O que é esta casa?
+                  </p>
+                  <p className="text-slate-200 leading-relaxed">
+                    {inspectedGuide.whatIsIt}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-2.5 space-y-1">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                    O que fazer agora?
+                  </p>
+                  <p className="text-emerald-50/90 leading-relaxed">
+                    {inspectedGuide.whatToDo}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-100/90">
+                <Lightbulb className="h-3.5 w-3.5 text-amber-300 shrink-0 mt-0.5" />
+                <p className="leading-snug">
+                  <strong className="text-amber-300">Dica:</strong>{" "}
+                  {inspectedGuide.proTip}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-2 space-y-0.5">
-                <p className="text-[10px] font-bold uppercase text-emerald-300">
-                  O que fazer agora?
-                </p>
-                <p className="text-[11px] text-emerald-50/90 leading-snug">
-                  {inspectedGuide.whatToDo}
-                </p>
-              </div>
+              {inspectedTile.kind === "property" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                  {inspectedOwner && inspectedProp ? (
+                    <>
+                      <div className="space-y-0.5">
+                        <p className="text-slate-300">
+                          Dono:{" "}
+                          <strong style={{ color: inspectedOwner.avatar_color }}>
+                            {inspectedOwner.avatar_emoji}{" "}
+                            {inspectedOwner.display_name}
+                          </strong>
+                        </p>
+                        <p className="text-slate-400">
+                          Nível: {LEVEL_EMOJIS[inspectedProp.level]}{" "}
+                          <strong className="text-slate-200">
+                            {LEVEL_NAMES[inspectedProp.level]}
+                          </strong>{" "}
+                          • Conservação:{" "}
+                          <span
+                            className={
+                              inspectedProp.condition < 60
+                                ? "text-amber-400 font-bold"
+                                : "text-emerald-400 font-bold"
+                            }
+                          >
+                            {inspectedProp.condition}%
+                          </span>
+                        </p>
+                      </div>
 
-              <p className="text-[11px] text-amber-200/90 leading-snug">
-                💡 <strong>Dica:</strong> {inspectedGuide.proTip}
-              </p>
-
-              {inspectedTile.kind === "property" &&
-                me &&
-                inspectedProp?.owner_id === me.id && (
-                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
-                    {inspectedProp.condition < 100 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleMaintainProperty(inspectedTile.index)
-                        }
-                        disabled={busyAction !== null}
-                        className="rounded-lg bg-sky-500/20 px-2.5 py-1 text-[11px] font-bold text-sky-200"
-                      >
-                        Reformar (
-                        {formatMoney(
-                          getMaintenanceCost(
-                            inspectedTile.index,
-                            inspectedProp.condition
-                          )
-                        )}
-                        )
-                      </button>
-                    )}
-                    {inspectedProp.level < 4 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleUpgradeProperty(inspectedTile.index)
-                        }
-                        disabled={busyAction !== null}
-                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
-                      >
-                        Evoluir (
-                        {formatMoney(
-                          getUpgradeCost(
-                            inspectedTile.index,
-                            inspectedProp.level
-                          )
-                        )}
-                        )
-                      </button>
-                    )}
-                  </div>
-                )}
+                      {me && inspectedProp.owner_id === me.id && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {inspectedProp.condition < 100 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMaintainProperty(inspectedTile.index)
+                              }
+                              disabled={busyAction !== null}
+                              className="inline-flex items-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                            >
+                              <Wrench className="h-3.5 w-3.5" />
+                              Reformar (
+                              {formatMoney(
+                                getMaintenanceCost(
+                                  inspectedTile.index,
+                                  inspectedProp.condition
+                                )
+                              )}
+                              )
+                            </button>
+                          )}
+                          {inspectedProp.level < 4 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpgradeProperty(inspectedTile.index)
+                              }
+                              disabled={busyAction !== null}
+                              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-bold text-white shadow cursor-pointer"
+                            >
+                              <Hammer className="h-3.5 w-3.5" />
+                              Evoluir (
+                              {formatMoney(
+                                getUpgradeCost(
+                                  inspectedTile.index,
+                                  inspectedProp.level
+                                )
+                              )}
+                              )
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-emerald-400 font-semibold">
+                        Disponível por {formatMoney(inspectedTile.price)} (aluguel{" "}
+                        {formatMoney(inspectedTile.baseRent)})
+                      </span>
+                      {me?.position === inspectedTile.index && (
+                        <button
+                          type="button"
+                          onClick={handleBuyProperty}
+                          disabled={busyAction !== null}
+                          className="shrink-0 rounded-xl bg-amber-400 hover:bg-amber-300 px-3.5 py-1.5 font-extrabold text-slate-950 shadow cursor-pointer"
+                        >
+                          Comprar agora
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
           {/* RANKING */}
           <div
             className={
-              activeTab === "ranking" ||
-              sideTab === "ranking" ||
-              (activeTab === "board" && sideTab === "guide")
-                ? activeTab === "board" && sideTab === "guide"
-                  ? "hidden lg:block"
-                  : "block"
+              activeTab === "ranking" || sideTab === "ranking"
+                ? "block"
                 : "hidden"
             }
           >
@@ -1749,12 +1868,12 @@ export default function GameRoomClient({
                 )}
 
                 {isHost && (
-                  <div className="flex gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-1.5 pt-1">
                     <button
                       type="button"
                       onClick={handleRunEconomyTick}
                       disabled={busyAction !== null}
-                      className="flex-1 rounded-xl border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 py-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
+                      className="flex-1 rounded-xl border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 py-1.5 px-2 text-[11px] font-bold text-amber-200 cursor-pointer"
                     >
                       📈 Boletim Econômico
                     </button>
@@ -1762,10 +1881,20 @@ export default function GameRoomClient({
                       type="button"
                       onClick={handleRestartSeason}
                       disabled={busyAction !== null}
-                      className="rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 py-1.5 text-[11px] font-bold text-red-200 cursor-pointer"
+                      className="rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 cursor-pointer"
                       title="Reiniciar temporada"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteRoom}
+                      disabled={busyAction !== null}
+                      className="inline-flex items-center gap-1 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 py-1.5 text-[11px] font-bold text-red-200 cursor-pointer"
+                      title="Fechar e apagar sala"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Apagar Sala
                     </button>
                   </div>
                 )}
