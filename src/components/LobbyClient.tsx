@@ -185,7 +185,7 @@ export default function LobbyClient({
                 República do Lucro
               </h1>
               <p className="text-xs text-slate-400">
-                {avatarEmoji} {displayName}
+                {displayName}
               </p>
             </div>
           </div>

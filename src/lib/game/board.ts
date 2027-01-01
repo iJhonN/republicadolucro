@@ -1,5 +1,20 @@
 import type { DistrictId, Player, Property, TileConfig } from "./types";
 
+export const PLAYER_EMOJIS = [
+  "🎩",
+  "🦁",
+  "🦊",
+  "🦉",
+  "🦅",
+  "🦈",
+  "🐉",
+  "👑",
+  "💎",
+  "🚀",
+  "🎯",
+  "🤖",
+] as const;
+
 export const DISTRICTS: Record<
   DistrictId,
   { name: string; color: string; bgClass: string; borderClass: string }

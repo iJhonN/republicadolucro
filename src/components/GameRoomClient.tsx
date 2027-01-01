@@ -10,6 +10,7 @@ import {
   DISTRICTS,
   LEVEL_EMOJIS,
   LEVEL_NAMES,
+  PLAYER_EMOJIS,
   computeLegacy,
   computeNetWorth,
   formatMoney,
@@ -65,6 +66,7 @@ import {
   Landmark,
   Lightbulb,
   Loader2,
+  Lock,
   MapPin,
   MessageSquare,
   Newspaper,
@@ -203,6 +205,7 @@ export default function GameRoomClient({
   const [newsIsFake, setNewsIsFake] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [emojiModalOpen, setEmojiModalOpen] = useState(false);
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
@@ -983,6 +986,30 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleChangeEmoji(emoji: string) {
+    if (!me || me.avatar_emoji === emoji) return;
+    setBusyAction(`emoji-${emoji}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("change_player_emoji", {
+        p_game_id: activeGame.id,
+        p_emoji: emoji,
+      });
+      if (error) throw error;
+      upsertPlayer(data as Player);
+      playSound("notify");
+      showToast("success", `Peão atualizado para ${emoji}!`);
+      setEmojiModalOpen(false);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao trocar emoji."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleToggleLiveMode() {
     setBusyAction("live");
     try {
@@ -1506,6 +1533,50 @@ export default function GameRoomClient({
             </div>
           </div>
 
+          <div className="space-y-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              Escolha seu emoji (peão no tabuleiro)
+            </h2>
+            <div className="grid grid-cols-6 gap-2">
+              {PLAYER_EMOJIS.map((em) => {
+                const usedBy = activePlayers.find(
+                  (p) => p.avatar_emoji === em && p.id !== me?.id
+                );
+                const isMine = me?.avatar_emoji === em;
+                return (
+                  <button
+                    key={em}
+                    type="button"
+                    disabled={Boolean(usedBy) || busyAction !== null}
+                    onClick={() => handleChangeEmoji(em)}
+                    title={
+                      usedBy
+                        ? `Bloqueado — em uso por ${usedBy.display_name}`
+                        : isMine
+                        ? "Seu emoji atual"
+                        : `Escolher ${em}`
+                    }
+                    className={`relative flex h-11 items-center justify-center rounded-xl border text-xl transition ${
+                      isMine
+                        ? "border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-400/50 scale-105 cursor-default"
+                        : usedBy
+                        ? "border-white/5 bg-slate-950/40 opacity-35 grayscale cursor-not-allowed"
+                        : "border-white/10 bg-slate-950/80 hover:border-amber-400/50 hover:bg-slate-800 cursor-pointer"
+                    }`}
+                  >
+                    <span>{em}</span>
+                    {usedBy && (
+                      <Lock className="absolute bottom-1 right-1 h-2.5 w-2.5 text-slate-300" />
+                    )}
+                    {isMine && (
+                      <Check className="absolute bottom-1 right-1 h-2.5 w-2.5 text-emerald-300" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 flex items-start gap-2.5 text-xs text-slate-300">
             <Lightbulb className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
             <span>
@@ -1576,7 +1647,76 @@ export default function GameRoomClient({
           )}
         </div>
 
-        <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+        {emojiModalOpen && me && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setEmojiModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-white/10 bg-slate-900 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-white">
+                  Escolha seu emoji no tabuleiro
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Emojis já usados por outros jogadores ficam bloqueados.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmojiModalOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {PLAYER_EMOJIS.map((em) => {
+                const usedBy = activePlayers.find(
+                  (p) => p.avatar_emoji === em && p.id !== me.id
+                );
+                const isMine = me.avatar_emoji === em;
+                return (
+                  <button
+                    key={em}
+                    type="button"
+                    disabled={Boolean(usedBy) || busyAction !== null}
+                    onClick={() => handleChangeEmoji(em)}
+                    title={
+                      usedBy
+                        ? `Bloqueado — em uso por ${usedBy.display_name}`
+                        : isMine
+                        ? "Seu emoji atual"
+                        : `Escolher ${em}`
+                    }
+                    className={`relative flex h-12 items-center justify-center rounded-xl border text-2xl transition ${
+                      isMine
+                        ? "border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-400/50 cursor-default"
+                        : usedBy
+                        ? "border-white/5 bg-slate-950/40 opacity-35 grayscale cursor-not-allowed"
+                        : "border-white/10 bg-slate-950/80 hover:border-amber-400/50 hover:bg-slate-800 cursor-pointer"
+                    }`}
+                  >
+                    <span>{em}</span>
+                    {usedBy && (
+                      <Lock className="absolute bottom-1 right-1 h-3 w-3 text-slate-300" />
+                    )}
+                    {isMine && (
+                      <Check className="absolute bottom-1 right-1 h-3 w-3 text-emerald-300" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
       </div>
     );
   }
@@ -1644,6 +1784,15 @@ export default function GameRoomClient({
           {me && (
             <div className="order-3 md:order-2 landscape:order-2 w-full md:w-auto landscape:w-auto flex items-center justify-between md:justify-center landscape:justify-center gap-1.5 pt-1.5 md:pt-0 landscape:pt-0 border-t border-white/5 md:border-t-0 landscape:border-t-0 overflow-x-auto text-xs">
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEmojiModalOpen(true)}
+                  title="Trocar meu emoji (peão no tabuleiro)"
+                  style={{ backgroundColor: me.avatar_color }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/70 text-xs shadow hover:scale-110 transition cursor-pointer"
+                >
+                  {me.avatar_emoji}
+                </button>
                 <span
                   className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-extrabold text-emerald-300"
                   title="Dinheiro limpo"
@@ -3123,6 +3272,75 @@ export default function GameRoomClient({
           ))}
         </div>
       </nav>
+
+      {emojiModalOpen && me && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setEmojiModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-white/10 bg-slate-900 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-white">
+                  Escolha seu emoji no tabuleiro
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Emojis já usados por outros jogadores ficam bloqueados.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmojiModalOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {PLAYER_EMOJIS.map((em) => {
+                const usedBy = activePlayers.find(
+                  (p) => p.avatar_emoji === em && p.id !== me.id
+                );
+                const isMine = me.avatar_emoji === em;
+                return (
+                  <button
+                    key={em}
+                    type="button"
+                    disabled={Boolean(usedBy) || busyAction !== null}
+                    onClick={() => handleChangeEmoji(em)}
+                    title={
+                      usedBy
+                        ? `Bloqueado — em uso por ${usedBy.display_name}`
+                        : isMine
+                        ? "Seu emoji atual"
+                        : `Escolher ${em}`
+                    }
+                    className={`relative flex h-12 items-center justify-center rounded-xl border text-2xl transition ${
+                      isMine
+                        ? "border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-400/50 cursor-default"
+                        : usedBy
+                        ? "border-white/5 bg-slate-950/40 opacity-35 grayscale cursor-not-allowed"
+                        : "border-white/10 bg-slate-950/80 hover:border-amber-400/50 hover:bg-slate-800 cursor-pointer"
+                    }`}
+                  >
+                    <span>{em}</span>
+                    {usedBy && (
+                      <Lock className="absolute bottom-1 right-1 h-3 w-3 text-slate-300" />
+                    )}
+                    {isMine && (
+                      <Check className="absolute bottom-1 right-1 h-3 w-3 text-emerald-300" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
       <WhileAwayModal
