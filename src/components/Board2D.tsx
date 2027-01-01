@@ -142,31 +142,38 @@ export default function Board2D({
                 key={tile.index}
                 type="button"
                 onClick={() => onSelectTile(tile.index)}
-                style={{ gridRow: row, gridColumn: col }}
+                style={{
+                  gridRow: row,
+                  gridColumn: col,
+                  ...(district
+                    ? {
+                        background: `linear-gradient(160deg, ${district.color}d9 0%, ${district.color}88 100%)`,
+                        borderColor: isSelected
+                          ? "#34d399"
+                          : isMyPos
+                          ? "#fbbf24"
+                          : `${district.color}`,
+                      }
+                    : {}),
+                }}
                 className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-[6px] sm:rounded-lg border text-center transition-all cursor-pointer p-0.5 ${
                   isSelected
-                    ? "border-emerald-400 bg-slate-800/95 ring-2 ring-emerald-400/50 z-10 scale-[1.03]"
+                    ? "ring-2 ring-emerald-300 z-10 scale-[1.04] shadow-lg"
                     : isMyPos
-                    ? "border-amber-400/80 bg-slate-900/95 shadow-md shadow-amber-500/10"
+                    ? "ring-1 ring-amber-300 shadow-md shadow-amber-500/20"
+                    : district
+                    ? "hover:brightness-110"
                     : isCorner
-                    ? "border-amber-500/30 bg-gradient-to-br from-slate-800/95 to-slate-950 hover:border-amber-400/60"
-                    : "border-white/[0.08] bg-slate-900/85 hover:border-white/25 hover:bg-slate-800/80"
+                    ? "border-amber-500/35 bg-gradient-to-br from-slate-800/95 to-slate-950 hover:border-amber-400/60"
+                    : "border-white/[0.1] bg-slate-900/90 hover:border-white/25 hover:bg-slate-800/85"
                 }`}
                 title={`#${tile.index} ${tile.name}`}
               >
-                {/* Faixa do bairro */}
-                {district ? (
+                {/* Faixa superior sutil (apenas para casas especiais sem bairro) */}
+                {!district && (
                   <div
-                    className="w-full h-1.5 sm:h-2 rounded-t-[3px] shrink-0 shadow-sm"
-                    style={{
-                      backgroundColor: district.color,
-                      boxShadow: `0 1px 6px ${district.color}55`,
-                    }}
-                  />
-                ) : (
-                  <div
-                    className={`w-full h-1 sm:h-1.5 shrink-0 ${
-                      isCorner ? "bg-amber-500/40" : "bg-slate-800/70"
+                    className={`w-full h-1 sm:h-1.5 shrink-0 rounded-t-[3px] ${
+                      isCorner ? "bg-amber-500/45" : "bg-slate-800/70"
                     }`}
                   />
                 )}
@@ -176,11 +183,15 @@ export default function Board2D({
                   <span className="text-[11px] sm:text-sm leading-none drop-shadow">
                     {prop?.owner_id ? LEVEL_EMOJIS[prop.level] : tile.emoji}
                   </span>
-                  <span className="hidden sm:block text-[7.5px] font-semibold text-slate-200 truncate max-w-full px-0.5 mt-0.5">
+                  <span
+                    className={`hidden sm:block text-[7.5px] font-bold truncate max-w-full px-0.5 mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                      district ? "text-white" : "text-slate-200"
+                    }`}
+                  >
                     {tile.shortName}
                   </span>
                   {tile.kind === "property" && !owner && (
-                    <span className="hidden md:block text-[7px] font-mono text-emerald-400/90 leading-none mt-0.5">
+                    <span className="hidden md:block text-[7px] font-mono font-extrabold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] leading-none mt-0.5">
                       {formatShortPrice(tile.price)}
                     </span>
                   )}
@@ -189,7 +200,7 @@ export default function Board2D({
                 {/* Barra de cor do proprietário */}
                 {owner && (
                   <div
-                    className="w-full h-1.5 rounded-b-[3px] shrink-0"
+                    className="w-full h-1.5 sm:h-2 rounded-b-[3px] shrink-0 border-t border-white/60"
                     style={{ backgroundColor: owner.avatar_color }}
                   />
                 )}
