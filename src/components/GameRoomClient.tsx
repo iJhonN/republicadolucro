@@ -1,0 +1,1348 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
+import { useGameStore } from "@/store/gameStore";
+import {
+  BOARD_TILES,
+  DISTRICTS,
+  LEVEL_EMOJIS,
+  LEVEL_NAMES,
+  computeLegacy,
+  computeNetWorth,
+  formatMoney,
+  getMaintenanceCost,
+  getTileGuide,
+  getUpgradeCost,
+} from "@/lib/game/board";
+import type {
+  ChatMessage,
+  Game,
+  GameEvent,
+  Player,
+  Property,
+  RollResult,
+} from "@/lib/game/types";
+import Board2D from "@/components/Board2D";
+import RulesModal from "@/components/RulesModal";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
+import {
+  ArrowLeft,
+  BookOpen,
+  Building2,
+  Check,
+  Coins,
+  Copy,
+  Crown,
+  Hammer,
+  Landmark,
+  Lightbulb,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Newspaper,
+  Play,
+  Send,
+  Shield,
+  Sparkles,
+  Trophy,
+  Wrench,
+  X,
+  Zap,
+} from "lucide-react";
+
+interface GameRoomClientProps {
+  initialGame: Game;
+  initialPlayers: Player[];
+  initialProperties: Property[];
+  initialEvents: GameEvent[];
+  initialMessages: ChatMessage[];
+  currentUserId: string;
+}
+
+type TabId = "board" | "properties" | "ranking" | "news" | "chat";
+
+export default function GameRoomClient({
+  initialGame,
+  initialPlayers,
+  initialProperties,
+  initialEvents,
+  initialMessages,
+  currentUserId,
+}: GameRoomClientProps) {
+  const {
+    game,
+    players,
+    properties,
+    events,
+    messages,
+    selectedTile,
+    lastRoll,
+    busyAction,
+    toast,
+    setSnapshot,
+    setGame,
+    upsertPlayer,
+    upsertProperty,
+    pushEvent,
+    pushMessage,
+    setSelectedTile,
+    setLastRoll,
+    setBusyAction,
+    setToast,
+  } = useGameStore();
+
+  const [activeTab, setActiveTab] = useState<TabId>("board");
+  const [sideTab, setSideTab] = useState<"guide" | "ranking" | "properties" | "news" | "chat">("guide");
+  const [chatInput, setChatInput] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [hideRotateHint, setHideRotateHint] = useState(false);
+
+  useEffect(() => {
+    setSnapshot({
+      game: initialGame,
+      players: initialPlayers,
+      properties: initialProperties,
+      events: initialEvents,
+      messages: initialMessages,
+      currentUserId,
+    });
+  }, [
+    initialGame,
+    initialPlayers,
+    initialProperties,
+    initialEvents,
+    initialMessages,
+    currentUserId,
+    setSnapshot,
+  ]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`game-room-${initialGame.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "games",
+          filter: `id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) setGame(payload.new as Game);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "players",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertPlayer(payload.new as Player);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "properties",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertProperty(payload.new as Property);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "events",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) pushEvent(payload.new as GameEvent);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) pushMessage(payload.new as ChatMessage);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [
+    initialGame.id,
+    setGame,
+    upsertPlayer,
+    upsertProperty,
+    pushEvent,
+    pushMessage,
+  ]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast, setToast]);
+
+  const activeGame = game ?? initialGame;
+  const activePlayers = players.length > 0 ? players : initialPlayers;
+  const activeProperties = properties;
+  const me = useMemo(
+    () => activePlayers.find((p) => p.user_id === currentUserId),
+    [activePlayers, currentUserId]
+  );
+  const isHost = activeGame.host_id === currentUserId;
+
+  const ranking = useMemo(() => {
+    return [...activePlayers]
+      .map((pl) => ({
+        player: pl,
+        netWorth: computeNetWorth(pl, activeProperties),
+        legacy: computeLegacy(pl, activeProperties),
+        propCount: activeProperties.filter((p) => p.owner_id === pl.id).length,
+      }))
+      .sort((a, b) => b.legacy - a.legacy);
+  }, [activePlayers, activeProperties]);
+
+  const myProperties = useMemo(
+    () =>
+      me
+        ? activeProperties
+            .filter((p) => p.owner_id === me.id)
+            .sort((a, b) => a.tile_index - b.tile_index)
+        : [],
+    [activeProperties, me]
+  );
+
+  function showToast(type: "info" | "error" | "success", text: string) {
+    setToast({ type, text });
+  }
+
+  function copyInviteCode() {
+    navigator.clipboard.writeText(activeGame.invite_code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  }
+
+  async function handleStartGame() {
+    setBusyAction("start");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("start_game", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      setGame(data as Game);
+      showToast("success", "Temporada iniciada! Boa sorte na República.");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao iniciar."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleToggleLiveMode() {
+    setBusyAction("live");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("toggle_live_mode", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      setGame(data as Game);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao alternar modo."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRollDice() {
+    setBusyAction("roll");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("roll_dice", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      const result = data as RollResult;
+      setLastRoll(result);
+      setSelectedTile(result.new_position);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao rolar dados."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleBuyProperty() {
+    setBusyAction("buy");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("buy_property", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      upsertProperty(data as Property);
+      showToast("success", "Imóvel registrado no seu nome!");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao comprar imóvel."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleUpgradeProperty(tileIndex: number) {
+    setBusyAction(`upgrade-${tileIndex}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("upgrade_property", {
+        p_game_id: activeGame.id,
+        p_tile_index: tileIndex,
+      });
+      if (error) throw error;
+      upsertProperty(data as Property);
+      showToast("success", "Construção concluída!");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao construir."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleMaintainProperty(tileIndex: number) {
+    setBusyAction(`maintain-${tileIndex}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("maintain_property", {
+        p_game_id: activeGame.id,
+        p_tile_index: tileIndex,
+      });
+      if (error) throw error;
+      upsertProperty(data as Property);
+      showToast("success", "Conservação restaurada para 100%!");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro na manutenção."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSendMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!me || !chatInput.trim()) return;
+    const text = chatInput.trim();
+    setChatInput("");
+
+    const supabase = createClient();
+    const { error } = await supabase.from("messages").insert({
+      game_id: activeGame.id,
+      sender_player_id: me.id,
+      content: text,
+    });
+    if (error) {
+      showToast("error", error.message);
+      setChatInput(text);
+    }
+  }
+
+  // Tela de Lobby de Espera antes de iniciar a temporada
+  if (activeGame.status === "lobby") {
+    return (
+      <div className="min-h-screen text-slate-100 p-4 flex flex-col items-center justify-center">
+        <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-900/80 backdrop-blur-xl p-6 space-y-6 shadow-2xl">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/lobby"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition"
+            >
+              <ArrowLeft className="h-4 w-4" /> Voltar
+            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRulesOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+              >
+                <BookOpen className="h-3 w-3" /> Regras
+              </button>
+              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                Sala de Espera
+              </span>
+            </div>
+          </div>
+
+          <div className="text-center space-y-2">
+            <h1 className="text-2xl font-black text-white">
+              {activeGame.name}
+            </h1>
+            <p className="text-xs text-slate-400">
+              Envie este código para até {activeGame.max_players} amigos
+              entrarem:
+            </p>
+            <button
+              type="button"
+              onClick={copyInviteCode}
+              className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-6 py-3 font-mono text-2xl font-extrabold tracking-[0.28em] text-amber-300 hover:bg-amber-500/20 transition cursor-pointer shadow-lg shadow-amber-500/10"
+            >
+              {activeGame.invite_code}
+              {copiedCode ? (
+                <Check className="h-5 w-5 text-emerald-400" />
+              ) : (
+                <Copy className="h-5 w-5" />
+              )}
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              Jogadores na sala ({activePlayers.length}/{activeGame.max_players})
+            </h2>
+            <div className="space-y-2">
+              {activePlayers.map((pl) => (
+                <div
+                  key={pl.id}
+                  className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-base shadow"
+                      style={{ backgroundColor: pl.avatar_color }}
+                    >
+                      {pl.avatar_emoji}
+                    </span>
+                    <span className="text-sm font-bold text-white">
+                      {pl.display_name}
+                    </span>
+                  </div>
+                  {pl.user_id === activeGame.host_id && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                      <Crown className="h-3 w-3" /> Anfitrião
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 flex items-start gap-2.5 text-xs text-slate-300">
+            <Lightbulb className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+            <span>
+              Dica: você pode iniciar mesmo sozinho para testar o tabuleiro, e
+              amigos ainda conseguem entrar depois usando o código{" "}
+              <strong className="font-mono text-white">
+                {activeGame.invite_code}
+              </strong>
+              .
+            </span>
+          </div>
+
+          {isHost ? (
+            <button
+              type="button"
+              onClick={handleStartGame}
+              disabled={busyAction !== null}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 border-b-2 border-emerald-800 transition cursor-pointer"
+            >
+              {busyAction === "start" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              Iniciar Temporada ({activeGame.season_days} dias)
+            </button>
+          ) : (
+            <p className="text-center text-xs text-slate-400">
+              Aguardando o anfitrião iniciar a partida...
+            </p>
+          )}
+        </div>
+
+        <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      </div>
+    );
+  }
+
+  const inspectedIndex = selectedTile ?? me?.position ?? 0;
+  const inspectedTile = BOARD_TILES[inspectedIndex];
+  const inspectedProp = activeProperties.find(
+    (p) => p.tile_index === inspectedIndex
+  );
+  const inspectedOwner = inspectedProp?.owner_id
+    ? activePlayers.find((p) => p.id === inspectedProp.owner_id)
+    : undefined;
+  const inspectedGuide = getTileGuide(
+    inspectedTile,
+    inspectedProp,
+    inspectedOwner,
+    me,
+    activeProperties
+  );
+  const isInspectingCurrentPos = me?.position === inspectedIndex;
+  const myLegacy = me ? computeLegacy(me, activeProperties) : 0;
+
+  return (
+    <div className="min-h-dvh text-slate-100 pb-20 landscape:pb-2 lg:pb-8">
+      {/* Header responsivo ultra-compacto (1 linha no desktop e no celular deitado) */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070b14]/90 backdrop-blur-xl px-[env(safe-area-inset-left)]">
+        <div className="mx-auto max-w-7xl px-3 sm:px-4 py-1.5 sm:py-2 flex flex-wrap md:flex-nowrap landscape:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
+          {/* Esquerda: Voltar + Nome da sala + Código + Cofre */}
+          <div className="flex items-center gap-2 min-w-0">
+            <Link
+              href="/lobby"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900/90 text-slate-400 hover:text-white hover:border-white/20 transition"
+              title="Voltar ao Lobby"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-sm font-black tracking-tight text-white truncate">
+                {activeGame.name}
+              </h1>
+              <button
+                type="button"
+                onClick={copyInviteCode}
+                title="Copiar código da sala"
+                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 hover:text-white cursor-pointer shrink-0"
+              >
+                {activeGame.invite_code}
+                {copiedCode ? (
+                  <Check className="h-2.5 w-2.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-2.5 w-2.5" />
+                )}
+              </button>
+              <span
+                className="hidden xl:inline-flex items-center gap-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 shrink-0"
+                title="Cofre Público da cidade"
+              >
+                <Landmark className="h-3 w-3" />
+                {formatMoney(activeGame.treasury)}
+              </span>
+            </div>
+          </div>
+
+          {/* Centro: Status do jogador (na mesma linha no desktop e no celular deitado) */}
+          {me && (
+            <div className="order-3 md:order-2 landscape:order-2 w-full md:w-auto landscape:w-auto flex items-center justify-between md:justify-center landscape:justify-center gap-1.5 pt-1.5 md:pt-0 landscape:pt-0 border-t border-white/5 md:border-t-0 landscape:border-t-0 overflow-x-auto text-xs">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-extrabold text-emerald-300"
+                  title="Dinheiro limpo"
+                >
+                  <Coins className="h-3 w-3" />
+                  {formatMoney(me.balance)}
+                </span>
+                {me.dirty_money > 0 && (
+                  <span
+                    className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] text-red-300 font-bold"
+                    title="Dinheiro sujo"
+                  >
+                    Sujo: {formatMoney(me.dirty_money)}
+                  </span>
+                )}
+                <span
+                  className="inline-flex xl:hidden items-center gap-1 rounded-full bg-slate-900/90 border border-white/10 px-2 py-0.5 text-[11px] text-emerald-300/90"
+                  title="Cofre Público"
+                >
+                  <Landmark className="h-3 w-3" />
+                  {formatMoney(activeGame.treasury)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0 text-slate-200">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 px-2 py-0.5"
+                  title="Reputação"
+                >
+                  <Shield className="h-3 w-3 text-sky-400" />
+                  <span className="font-bold">{me.reputation}</span>
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 px-2 py-0.5"
+                  title="Influência"
+                >
+                  <Sparkles className="h-3 w-3 text-violet-400" />
+                  <span className="font-bold">{me.influence}</span>
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 font-extrabold text-amber-300"
+                  title="Legado (Patrimônio + Reputação + Influência)"
+                >
+                  <Trophy className="h-3 w-3" />
+                  {myLegacy}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Direita: Instalar App + Regras + Noite de Jogo */}
+          <div className="order-2 md:order-3 landscape:order-3 flex items-center gap-1.5 shrink-0">
+            <PwaInstallPrompt />
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Regras</span>
+            </button>
+
+            {isHost && (
+              <button
+                type="button"
+                onClick={handleToggleLiveMode}
+                disabled={busyAction !== null}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  activeGame.live_mode
+                    ? "border-amber-400/40 bg-amber-500/20 text-amber-200"
+                    : "border-white/10 bg-slate-900 text-slate-300 hover:border-white/25"
+                }`}
+                title="Alternar Noite de Jogo (rolagens livres)"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {activeGame.live_mode ? "Noite de Jogo" : "Casual"}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Toast flutuante */}
+      {toast && (
+        <div className="fixed top-16 left-1/2 z-50 -translate-x-1/2 px-4 w-full max-w-md">
+          <div
+            className={`rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl backdrop-blur-xl flex items-center justify-between gap-2 ${
+              toast.type === "error"
+                ? "border-red-500/40 bg-red-950/90 text-red-100"
+                : toast.type === "success"
+                ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-100"
+                : "border-white/15 bg-slate-900/95 text-slate-100"
+            }`}
+          >
+            <span>{toast.text}</span>
+            <button onClick={() => setToast(null)} className="cursor-pointer">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Dica sutil para girar o celular quando estiver em pé */}
+      {!hideRotateHint && (
+        <div className="sm:hidden portrait:flex hidden items-center justify-between gap-2 mx-3 mt-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+          <span>📱 Dica: gire o celular deitado para ver o tabuleiro e o painel lado a lado.</span>
+          <button
+            type="button"
+            onClick={() => setHideRotateHint(true)}
+            className="text-amber-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Conteúdo principal (lado a lado no celular deitado e no desktop!) */}
+      <main className="mx-auto max-w-7xl px-2.5 sm:px-4 pt-2 grid gap-3 landscape:grid-cols-[auto_1fr] lg:grid-cols-[1fr_370px] items-start">
+        {/* Coluna Esquerda: Tabuleiro */}
+        <section
+          className={
+            activeTab === "board"
+              ? "block"
+              : "hidden landscape:block lg:block"
+          }
+        >
+          <Board2D
+            players={activePlayers}
+            properties={activeProperties}
+            me={me}
+            selectedTile={selectedTile}
+            onSelectTile={(idx) => {
+              setSelectedTile(idx);
+              setSideTab("guide");
+            }}
+            onRoll={handleRollDice}
+            onBuyCurrent={handleBuyProperty}
+            onOpenRules={() => setRulesOpen(true)}
+            lastRoll={lastRoll}
+            busyAction={busyAction}
+            liveMode={activeGame.live_mode}
+          />
+
+          {/* Guia Explicativo da Casa (no celular em pé e no desktop grande fica abaixo do tabuleiro; no celular deitado fica na aba Guia ao lado!) */}
+          <div className="mt-3 mx-auto max-w-[660px] landscape:hidden lg:landscape:block rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950 border border-white/10 text-2xl">
+                  {inspectedTile.emoji}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                        isInspectingCurrentPos
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                          : "bg-slate-800 text-slate-300"
+                      }`}
+                    >
+                      {isInspectingCurrentPos
+                        ? "📍 Você está aqui"
+                        : `🔍 Casa #${inspectedTile.index}`}
+                    </span>
+                    {inspectedTile.district && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                        style={{
+                          backgroundColor:
+                            DISTRICTS[inspectedTile.district].color,
+                        }}
+                      >
+                        {DISTRICTS[inspectedTile.district].name}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-white truncate mt-0.5">
+                    {inspectedTile.name}
+                  </h3>
+                  <p className="text-[11px] text-emerald-300/90 font-semibold">
+                    {inspectedGuide.roleTitle}
+                  </p>
+                </div>
+              </div>
+
+              {!isInspectingCurrentPos && me && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTile(me.position)}
+                  className="shrink-0 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Minha casa
+                </button>
+              )}
+            </div>
+
+            {/* Explicação clara para iniciantes */}
+            <div className="grid gap-2 sm:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-white/5 bg-slate-950/65 p-2.5 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  O que é esta casa?
+                </p>
+                <p className="text-slate-200 leading-relaxed">
+                  {inspectedGuide.whatIsIt}
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-2.5 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  O que fazer agora?
+                </p>
+                <p className="text-emerald-50/90 leading-relaxed">
+                  {inspectedGuide.whatToDo}
+                </p>
+              </div>
+            </div>
+
+            {/* Dica estratégica */}
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] text-amber-100/90">
+              <Lightbulb className="h-3.5 w-3.5 text-amber-300 shrink-0 mt-0.5" />
+              <p className="leading-snug">
+                <strong className="text-amber-300">Dica:</strong>{" "}
+                {inspectedGuide.proTip}
+              </p>
+            </div>
+
+            {/* Ações da propriedade (quando for imóvel) */}
+            {inspectedTile.kind === "property" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                {inspectedOwner && inspectedProp ? (
+                  <>
+                    <div className="space-y-0.5">
+                      <p className="text-slate-300">
+                        Dono:{" "}
+                        <strong style={{ color: inspectedOwner.avatar_color }}>
+                          {inspectedOwner.avatar_emoji}{" "}
+                          {inspectedOwner.display_name}
+                        </strong>
+                      </p>
+                      <p className="text-slate-400">
+                        Nível: {LEVEL_EMOJIS[inspectedProp.level]}{" "}
+                        <strong className="text-slate-200">
+                          {LEVEL_NAMES[inspectedProp.level]}
+                        </strong>{" "}
+                        • Conservação:{" "}
+                        <span
+                          className={
+                            inspectedProp.condition < 60
+                              ? "text-amber-400 font-bold"
+                              : "text-emerald-400 font-bold"
+                          }
+                        >
+                          {inspectedProp.condition}%
+                        </span>
+                      </p>
+                    </div>
+
+                    {me && inspectedProp.owner_id === me.id && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {inspectedProp.condition < 100 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleMaintainProperty(inspectedTile.index)
+                            }
+                            disabled={busyAction !== null}
+                            className="inline-flex items-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                          >
+                            <Wrench className="h-3.5 w-3.5" />
+                            Reformar (
+                            {formatMoney(
+                              getMaintenanceCost(
+                                inspectedTile.index,
+                                inspectedProp.condition
+                              )
+                            )}
+                            )
+                          </button>
+                        )}
+                        {inspectedProp.level < 4 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpgradeProperty(inspectedTile.index)
+                            }
+                            disabled={busyAction !== null}
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-bold text-white shadow cursor-pointer"
+                          >
+                            <Hammer className="h-3.5 w-3.5" />
+                            Evoluir (
+                            {formatMoney(
+                              getUpgradeCost(
+                                inspectedTile.index,
+                                inspectedProp.level
+                              )
+                            )}
+                            )
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-emerald-400 font-semibold">
+                      Disponível por {formatMoney(inspectedTile.price)} (aluguel{" "}
+                      {formatMoney(inspectedTile.baseRent)})
+                    </span>
+                    {me?.position === inspectedTile.index && (
+                      <button
+                        type="button"
+                        onClick={handleBuyProperty}
+                        disabled={busyAction !== null}
+                        className="shrink-0 rounded-xl bg-amber-400 hover:bg-amber-300 px-3.5 py-1.5 font-extrabold text-slate-950 shadow cursor-pointer"
+                      >
+                        Comprar agora
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Coluna Direita: Painéis laterais (sempre visível no celular deitado e no desktop!) */}
+        <aside className="space-y-2.5 landscape:max-h-[calc(100dvh-60px)] landscape:overflow-y-auto lg:landscape:max-h-none lg:landscape:overflow-visible pr-0.5">
+          {/* Seletor de abas no celular deitado e no desktop */}
+          <div className="hidden landscape:grid lg:grid grid-cols-5 lg:grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[11px] sticky top-0 z-10 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => {
+                setSideTab("guide");
+                setActiveTab("board");
+              }}
+              className={`flex lg:hidden items-center justify-center gap-1 rounded-lg py-1.5 font-bold transition cursor-pointer ${
+                sideTab === "guide"
+                  ? "bg-amber-500 text-slate-950 shadow"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span>Guia</span>
+            </button>
+            {(
+              [
+                ["ranking", "Ranking", Trophy],
+                ["properties", "Imóveis", Building2],
+                ["news", "Jornal", Newspaper],
+                ["chat", "Chat", MessageSquare],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const isSelected =
+                sideTab === id ||
+                (activeTab === id) ||
+                (sideTab === "guide" && id === "ranking" && false);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setSideTab(id);
+                    setActiveTab(id);
+                  }}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 font-bold transition cursor-pointer ${
+                    isSelected
+                      ? "bg-emerald-600 text-white shadow"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* GUIA DA CASA LATERAL (exclusivo para celular deitado, para não precisar rolar a página!) */}
+          <div
+            className={
+              sideTab === "guide"
+                ? "hidden landscape:block lg:landscape:hidden"
+                : "hidden"
+            }
+          >
+            <div className="rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-3 space-y-2.5 shadow-xl text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xl">{inspectedTile.emoji}</span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold text-amber-300 uppercase">
+                      {isInspectingCurrentPos
+                        ? "📍 Você está aqui"
+                        : `🔍 Casa #${inspectedTile.index}`}
+                    </p>
+                    <h3 className="font-extrabold text-white truncate">
+                      {inspectedTile.name}
+                    </h3>
+                  </div>
+                </div>
+                {!isInspectingCurrentPos && me && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTile(me.position)}
+                    className="shrink-0 rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[10px] font-semibold text-slate-300"
+                  >
+                    Minha casa
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-white/5 bg-slate-950/65 p-2 space-y-0.5">
+                <p className="text-[10px] font-bold uppercase text-slate-400">
+                  O que é?
+                </p>
+                <p className="text-[11px] text-slate-200 leading-snug">
+                  {inspectedGuide.whatIsIt}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] p-2 space-y-0.5">
+                <p className="text-[10px] font-bold uppercase text-emerald-300">
+                  O que fazer agora?
+                </p>
+                <p className="text-[11px] text-emerald-50/90 leading-snug">
+                  {inspectedGuide.whatToDo}
+                </p>
+              </div>
+
+              <p className="text-[11px] text-amber-200/90 leading-snug">
+                💡 <strong>Dica:</strong> {inspectedGuide.proTip}
+              </p>
+
+              {inspectedTile.kind === "property" &&
+                me &&
+                inspectedProp?.owner_id === me.id && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
+                    {inspectedProp.condition < 100 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleMaintainProperty(inspectedTile.index)
+                        }
+                        disabled={busyAction !== null}
+                        className="rounded-lg bg-sky-500/20 px-2.5 py-1 text-[11px] font-bold text-sky-200"
+                      >
+                        Reformar (
+                        {formatMoney(
+                          getMaintenanceCost(
+                            inspectedTile.index,
+                            inspectedProp.condition
+                          )
+                        )}
+                        )
+                      </button>
+                    )}
+                    {inspectedProp.level < 4 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpgradeProperty(inspectedTile.index)
+                        }
+                        disabled={busyAction !== null}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                      >
+                        Evoluir (
+                        {formatMoney(
+                          getUpgradeCost(
+                            inspectedTile.index,
+                            inspectedProp.level
+                          )
+                        )}
+                        )
+                      </button>
+                    )}
+                  </div>
+                )}
+            </div>
+          </div>
+
+          {/* RANKING */}
+          <div
+            className={
+              activeTab === "ranking" ||
+              sideTab === "ranking" ||
+              (activeTab === "board" && sideTab === "guide")
+                ? activeTab === "board" && sideTab === "guide"
+                  ? "hidden lg:block"
+                  : "block"
+                : "hidden"
+            }
+          >
+            <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 space-y-3 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+                  <Trophy className="h-4 w-4 text-amber-400" />
+                  Ranking de Legado
+                </h2>
+                <span className="text-[11px] text-slate-400">
+                  Patrimônio + Rep + Infl
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {ranking.map((entry, idx) => (
+                  <div
+                    key={entry.player.id}
+                    className={`rounded-2xl border p-3 flex items-center justify-between gap-2 transition ${
+                      entry.player.user_id === currentUserId
+                        ? "border-emerald-500/40 bg-emerald-500/10"
+                        : "border-white/5 bg-slate-950/60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`font-mono text-xs font-black w-5 ${
+                          idx === 0 ? "text-amber-300" : "text-slate-500"
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm shadow"
+                        style={{ backgroundColor: entry.player.avatar_color }}
+                      >
+                        {entry.player.avatar_emoji}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate">
+                          {entry.player.display_name}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {formatMoney(entry.netWorth)} • {entry.propCount}{" "}
+                          imóveis
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-base font-black text-amber-300">
+                        {entry.legacy}
+                      </p>
+                      <p className="text-[10px] text-slate-500 uppercase">
+                        legado
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* MEUS IMÓVEIS */}
+          <div
+            className={
+              activeTab === "properties" || sideTab === "properties"
+                ? "block"
+                : "hidden"
+            }
+          >
+            <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 space-y-3 shadow-xl">
+              <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+                <Building2 className="h-4 w-4 text-emerald-400" />
+                Meus Imóveis ({myProperties.length})
+              </h2>
+
+              {myProperties.length === 0 ? (
+                <p className="text-xs text-slate-500 py-8 text-center">
+                  Você ainda não possui imóveis. Role os dados e compre terrenos
+                  pela cidade!
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {myProperties.map((prop) => {
+                    const tile = BOARD_TILES[prop.tile_index];
+                    const district = tile.district
+                      ? DISTRICTS[tile.district]
+                      : null;
+                    const upCost = getUpgradeCost(prop.tile_index, prop.level);
+                    const maintCost = getMaintenanceCost(
+                      prop.tile_index,
+                      prop.condition
+                    );
+
+                    return (
+                      <div
+                        key={prop.id}
+                        className="rounded-2xl border border-white/10 bg-slate-950/70 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-3 w-3 rounded-sm shrink-0"
+                              style={{ backgroundColor: district?.color }}
+                            />
+                            <p className="text-xs font-bold text-white truncate">
+                              {tile.name}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-300 shrink-0">
+                            {LEVEL_EMOJIS[prop.level]} {LEVEL_NAMES[prop.level]}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>
+                            Conservação:{" "}
+                            <strong
+                              className={
+                                prop.condition < 60
+                                  ? "text-amber-400"
+                                  : "text-emerald-400"
+                              }
+                            >
+                              {prop.condition}%
+                            </strong>
+                          </span>
+                          <div className="flex gap-1.5">
+                            {prop.condition < 100 && (
+                              <button
+                                onClick={() =>
+                                  handleMaintainProperty(prop.tile_index)
+                                }
+                                disabled={busyAction !== null}
+                                className="rounded-lg bg-sky-500/20 px-2.5 py-1 font-semibold text-sky-200 hover:bg-sky-500/30 cursor-pointer"
+                              >
+                                Reformar ({formatMoney(maintCost)})
+                              </button>
+                            )}
+                            {prop.level < 4 && (
+                              <button
+                                onClick={() =>
+                                  handleUpgradeProperty(prop.tile_index)
+                                }
+                                disabled={busyAction !== null}
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                              >
+                                Evoluir ({formatMoney(upCost)})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* JORNAL */}
+          <div
+            className={
+              activeTab === "news" || sideTab === "news" ? "block" : "hidden"
+            }
+          >
+            <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 space-y-3 shadow-xl">
+              <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+                <Newspaper className="h-4 w-4 text-sky-400" />
+                Jornal da República
+              </h2>
+              <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-2xl border border-white/5 bg-slate-950/65 p-3 space-y-0.5"
+                  >
+                    <p className="text-xs font-bold text-slate-100">
+                      {ev.title}
+                    </p>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {ev.body}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* CHAT */}
+          <div
+            className={
+              activeTab === "chat" || sideTab === "chat" ? "block" : "hidden"
+            }
+          >
+            <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 flex flex-col h-[65vh] lg:h-[520px] shadow-xl">
+              <h2 className="text-sm font-extrabold flex items-center gap-2 pb-3 border-b border-white/10 text-white">
+                <MessageSquare className="h-4 w-4 text-emerald-400" />
+                Chat da Sala
+              </h2>
+
+              <div className="flex-1 overflow-y-auto py-3 space-y-2 pr-1">
+                {messages.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-8">
+                    Nenhuma mensagem ainda. Comece as negociações!
+                  </p>
+                ) : (
+                  messages.map((m) => {
+                    const sender = activePlayers.find(
+                      (p) => p.id === m.sender_player_id
+                    );
+                    const isMine = sender?.user_id === currentUserId;
+                    return (
+                      <div
+                        key={m.id}
+                        className={`flex flex-col ${
+                          isMine ? "items-end" : "items-start"
+                        }`}
+                      >
+                        <span className="text-[10px] text-slate-500 px-1 mb-0.5">
+                          {sender?.avatar_emoji}{" "}
+                          {sender?.display_name ?? "Jogador"}
+                        </span>
+                        <div
+                          className={`rounded-2xl px-3.5 py-2 text-xs max-w-[85%] ${
+                            isMine
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-800 text-slate-100"
+                          }`}
+                        >
+                          {m.content}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <form
+                onSubmit={handleSendMessage}
+                className="flex items-center gap-2 pt-2 border-t border-white/10"
+              >
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Escreva no chat..."
+                  maxLength={500}
+                  className="flex-1 rounded-xl border border-white/10 bg-slate-950/90 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!chatInput.trim()}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white cursor-pointer"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      {/* Navegação inferior no celular em pé (oculta quando deitado para dar 100% de altura ao tabuleiro) */}
+      <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-white/10 bg-[#070b14]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] landscape:hidden lg:hidden">
+        <div className="grid grid-cols-5">
+          {(
+            [
+              ["board", "Tabuleiro", MapPin],
+              ["properties", "Imóveis", Building2],
+              ["ranking", "Ranking", Trophy],
+              ["news", "Jornal", Newspaper],
+              ["chat", "Chat", MessageSquare],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-semibold transition cursor-pointer ${
+                activeTab === id ? "text-emerald-400" : "text-slate-500"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+    </div>
+  );
+}
