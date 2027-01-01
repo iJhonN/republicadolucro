@@ -56,7 +56,8 @@ export interface Game {
 export interface Player {
   id: string;
   game_id: string;
-  user_id: string;
+  user_id: string | null;
+  is_bot?: boolean;
   display_name: string;
   avatar_color: string;
   avatar_emoji: string;

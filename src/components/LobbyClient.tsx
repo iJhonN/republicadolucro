@@ -9,6 +9,7 @@ import type { Game } from "@/lib/game/types";
 import {
   ArrowRight,
   BookOpen,
+  Bot,
   Check,
   Copy,
   KeyRound,
@@ -68,6 +69,45 @@ export default function LobbyClient({
       router.push(`/game/${created.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar sala.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleCreateGameWithBots() {
+    setError(null);
+    setLoading("create-bots");
+
+    try {
+      const supabase = createClient();
+      const { data: createdData, error: createErr } = await supabase.rpc(
+        "create_game",
+        {
+          p_name: roomName.trim() || "República vs NPCs",
+          p_season_days: seasonDays,
+          p_live_mode: true,
+          p_starting_balance: startingBalance,
+        }
+      );
+      if (createErr) throw createErr;
+      const created = createdData as Game;
+
+      const { error: botErr } = await supabase.rpc("fill_with_bots", {
+        p_game_id: created.id,
+      });
+      if (botErr) throw botErr;
+
+      const { error: startErr } = await supabase.rpc("start_game", {
+        p_game_id: created.id,
+      });
+      if (startErr) throw startErr;
+
+      setGames((prev) => [created, ...prev]);
+      router.push(`/game/${created.id}`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Erro ao criar partida com NPCs."
+      );
     } finally {
       setLoading(null);
     }
@@ -320,18 +360,34 @@ export default function LobbyClient({
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={loading !== null}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-50 py-2.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 border-b-2 border-emerald-800 transition cursor-pointer"
-            >
-              {loading === "create" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              Fundar sala
-            </button>
+            <div className="space-y-2">
+              <button
+                type="submit"
+                disabled={loading !== null}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-50 py-2.5 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 border-b-2 border-emerald-800 transition cursor-pointer"
+              >
+                {loading === "create" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                Fundar sala (com amigos)
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCreateGameWithBots}
+                disabled={loading !== null}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/15 hover:bg-violet-500/25 active:translate-y-0.5 disabled:opacity-50 py-2.5 text-xs font-extrabold text-violet-200 transition cursor-pointer"
+              >
+                {loading === "create-bots" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Bot className="h-4 w-4" />
+                )}
+                🤖 Jogar agora contra 4 NPCs (Teste Rápido)
+              </button>
+            </div>
           </form>
 
           {/* Entrar com código */}

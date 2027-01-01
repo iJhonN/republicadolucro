@@ -265,6 +265,8 @@ export default function Board2D({
                       ? "⚡ SUA DECISÃO: Comprar, Leiloar ou Passar"
                       : isMyTurn
                       ? "🎲 SUA VEZ DE ROLAR!"
+                      : turnPlayer.is_bot
+                      ? `🤖 ${turnPlayer.display_name} está jogando...`
                       : awaitingTurnAction
                       ? `⏳ ${turnPlayer.avatar_emoji} ${turnPlayer.display_name} está decidindo...`
                       : `⏳ Vez de ${turnPlayer.avatar_emoji} ${turnPlayer.display_name}`}
@@ -414,7 +416,9 @@ export default function Board2D({
                     )}
                     <span className="truncate">
                       {!isMyTurn && turnPlayer
-                        ? awaitingTurnAction
+                        ? turnPlayer.is_bot
+                          ? `🤖 ${turnPlayer.display_name} jogando...`
+                          : awaitingTurnAction
                           ? `${turnPlayer.display_name} decidindo...`
                           : `Vez de ${turnPlayer.display_name}`
                         : liveMode

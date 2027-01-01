@@ -54,6 +54,7 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  Bot,
   Building2,
   Check,
   Coins,
@@ -810,6 +811,76 @@ export default function GameRoomClient({
   }, [me?.id, activePlayers]);
   const isHost = activeGame.host_id === currentUserId;
 
+  // Turno automático dos NPCs (Bots): quando for a vez de um NPC, executa a jogada em ritmo natural
+  const botRunningRef = useRef(false);
+  useEffect(() => {
+    if (activeGame.status !== "active") return;
+    const turnId = activeGame.current_turn_player_id;
+    if (!turnId) return;
+    const currentTurnPlayer = activePlayers.find((p) => p.id === turnId);
+    if (!currentTurnPlayer?.is_bot) return;
+
+    const delayMs = isHost ? 1350 : 2800;
+    const timer = setTimeout(async () => {
+      if (botRunningRef.current) return;
+      botRunningRef.current = true;
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase.rpc("play_bot_turn", {
+          p_game_id: activeGame.id,
+        });
+        if (!error && data) {
+          const res = data as {
+            skipped?: boolean;
+            next_turn_player_id?: string | null;
+          };
+          if (!res.skipped) {
+            const [gRes, pRes, prRes] = await Promise.all([
+              supabase
+                .from("games")
+                .select("*")
+                .eq("id", activeGame.id)
+                .maybeSingle(),
+              supabase
+                .from("players")
+                .select("*")
+                .eq("game_id", activeGame.id)
+                .order("turn_order", { ascending: true }),
+              supabase
+                .from("properties")
+                .select("*")
+                .eq("game_id", activeGame.id),
+            ]);
+            if (gRes.data) {
+              const freshGame = gRes.data as Game;
+              setGame(freshGame);
+              lastTurnIdRef.current = freshGame.current_turn_player_id ?? null;
+            }
+            if (pRes.data) {
+              for (const pl of pRes.data as Player[]) upsertPlayer(pl);
+            }
+            if (prRes.data) {
+              for (const prop of prRes.data as Property[]) upsertProperty(prop);
+            }
+          }
+        }
+      } finally {
+        botRunningRef.current = false;
+      }
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [
+    activeGame.id,
+    activeGame.status,
+    activeGame.current_turn_player_id,
+    activePlayers,
+    isHost,
+    setGame,
+    upsertPlayer,
+    upsertProperty,
+  ]);
+
   const ranking = useMemo(() => {
     return [...activePlayers]
       .map((pl) => ({
@@ -855,6 +926,57 @@ export default function GameRoomClient({
       showToast(
         "error",
         err instanceof Error ? err.message : "Erro ao iniciar."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleFillBots() {
+    setBusyAction("fill-bots");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("fill_with_bots", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      const { data: freshPlayers } = await supabase
+        .from("players")
+        .select("*")
+        .eq("game_id", activeGame.id)
+        .order("turn_order", { ascending: true });
+      if (freshPlayers) {
+        for (const pl of freshPlayers as Player[]) upsertPlayer(pl);
+      }
+      const res = data as { added?: number };
+      showToast(
+        "success",
+        `${res.added ?? 0} NPC(s) adicionado(s) à sala!`
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao adicionar NPCs."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRemoveBots() {
+    setBusyAction("remove-bots");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("remove_bots", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      router.refresh();
+      window.location.reload();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao remover NPCs."
       );
     } finally {
       setBusyAction(null);
@@ -1368,6 +1490,11 @@ export default function GameRoomClient({
                     <span className="text-sm font-bold text-white">
                       {pl.display_name}
                     </span>
+                    {pl.is_bot && (
+                      <span className="rounded-full bg-violet-500/20 border border-violet-400/35 px-2 py-0.5 text-[10px] font-extrabold text-violet-200">
+                        NPC
+                      </span>
+                    )}
                   </div>
                   {pl.user_id === activeGame.host_id && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
@@ -1393,6 +1520,32 @@ export default function GameRoomClient({
 
           {isHost ? (
             <div className="space-y-2">
+              {activePlayers.length < activeGame.max_players && (
+                <button
+                  type="button"
+                  onClick={handleFillBots}
+                  disabled={busyAction !== null}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/15 hover:bg-violet-500/25 disabled:opacity-50 py-2.5 text-xs font-extrabold text-violet-200 transition cursor-pointer"
+                >
+                  {busyAction === "fill-bots" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Bot className="h-4 w-4" />
+                  )}
+                  🤖 Preencher {activeGame.max_players - activePlayers.length}{" "}
+                  slot(s) com NPCs
+                </button>
+              )}
+              {activePlayers.some((p) => p.is_bot) && (
+                <button
+                  type="button"
+                  onClick={handleRemoveBots}
+                  disabled={busyAction !== null}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-slate-800/80 hover:bg-slate-800 disabled:opacity-50 py-2 text-[11px] font-bold text-slate-300 transition cursor-pointer"
+                >
+                  Remover NPCs
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleStartGame}

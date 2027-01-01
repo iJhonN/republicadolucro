@@ -800,7 +800,8 @@ export default function MarketPanel({
                 const isSeller = Boolean(me && a.seller_id === me.id);
                 const votesList = a.close_votes ?? [];
                 const alreadyVotedClose = Boolean(me && votesList.includes(me.id));
-                const neededVotes = Math.floor(players.length / 2) + 1;
+                const humanCount = Math.max(1, players.filter((p) => !p.is_bot).length);
+                const neededVotes = Math.floor(humanCount / 2) + 1;
 
                 return (
                   <div
