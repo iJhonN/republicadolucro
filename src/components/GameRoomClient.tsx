@@ -26,11 +26,13 @@ import type {
   Player,
   Property,
   RollResult,
+  WhileAwaySummary,
 } from "@/lib/game/types";
 import Board2D from "@/components/Board2D";
 import RulesModal from "@/components/RulesModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import MarketPanel from "@/components/MarketPanel";
+import WhileAwayModal from "@/components/WhileAwayModal";
 import {
   ArrowLeft,
   BookOpen,
@@ -48,10 +50,13 @@ import {
   MessageSquare,
   Newspaper,
   Play,
+  RotateCcw,
   Send,
   Shield,
   Sparkles,
+  TrendingUp,
   Trophy,
+  UserCheck,
   Wrench,
   X,
   Zap,
@@ -118,6 +123,7 @@ export default function GameRoomClient({
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [hideRotateHint, setHideRotateHint] = useState(false);
+  const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
 
   useEffect(() => {
     setSnapshot({
@@ -266,6 +272,29 @@ export default function GameRoomClient({
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast, setToast]);
+
+  // Busca resumo "Enquanto você estava fora" ao entrar numa sala ativa
+  useEffect(() => {
+    if (initialGame.status !== "active") return;
+    let cancelled = false;
+    const supabase = createClient();
+    supabase
+      .rpc("get_while_away_summary", { p_game_id: initialGame.id })
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const summary = data as WhileAwaySummary;
+        if (
+          summary.event_count > 0 ||
+          summary.rent_earned > 0 ||
+          summary.rent_paid > 0
+        ) {
+          setWhileAway(summary);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialGame.id, initialGame.status]);
 
   const activeGame = game ?? initialGame;
   const activePlayers = players.length > 0 ? players : initialPlayers;
@@ -445,6 +474,139 @@ export default function GameRoomClient({
       showToast("error", error.message);
       setChatInput(text);
     }
+  }
+
+  async function handleSetAttorney(attorneyId: string) {
+    setBusyAction("attorney");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("set_attorney", {
+        p_game_id: activeGame.id,
+        p_attorney_player_id: attorneyId || null,
+      });
+      if (error) throw error;
+      upsertPlayer(data as Player);
+      showToast(
+        "success",
+        attorneyId ? "Procurador nomeado!" : "Procuração revogada."
+      );
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao definir procurador.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRunEconomyTick() {
+    setBusyAction("economy");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("trigger_economy_tick", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      const res = data as { inflation_rate?: number; collected?: number };
+      showToast(
+        "success",
+        `Boletim publicado! Inflação ${Number(res.inflation_rate ?? 1).toFixed(2)}x • Arrecadado ${formatMoney(res.collected ?? 0)}.`
+      );
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro no boletim.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRestartSeason() {
+    if (
+      !window.confirm(
+        "Tem certeza que deseja reiniciar a temporada? Todos voltam para R$ 15.000 e os imóveis serão zerados."
+      )
+    ) {
+      return;
+    }
+    setBusyAction("restart");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("restart_season", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      setGame(data as Game);
+      window.location.reload();
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao reiniciar.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  // Tela de Pódio quando a temporada termina
+  if (activeGame.status === "finished") {
+    const champion = ranking[0];
+    return (
+      <div className="min-h-dvh text-slate-100 p-4 flex flex-col items-center justify-center">
+        <div className="w-full max-w-lg rounded-3xl border border-amber-400/30 bg-slate-900/85 backdrop-blur-xl p-6 space-y-6 shadow-2xl text-center">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/15 px-3 py-1 text-xs font-extrabold text-amber-300 uppercase">
+              🏆 Fim da Temporada
+            </span>
+            <h1 className="text-2xl font-black text-white">
+              {champion
+                ? `${champion.player.avatar_emoji} ${champion.player.display_name} venceu!`
+                : "Temporada encerrada!"}
+            </h1>
+            {champion && (
+              <p className="text-xs text-amber-200">
+                Legado final: <strong>{champion.legacy}</strong> pontos (
+                {formatMoney(champion.netWorth)} em patrimônio)
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2 text-left">
+            {ranking.map((entry, idx) => (
+              <div
+                key={entry.player.id}
+                className="rounded-2xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-xs font-black text-amber-300 w-5">
+                    #{idx + 1}
+                  </span>
+                  <span className="text-sm font-bold text-white">
+                    {entry.player.avatar_emoji} {entry.player.display_name}
+                  </span>
+                </div>
+                <span className="font-mono text-sm font-black text-amber-300">
+                  {entry.legacy} pts
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex gap-2">
+            <Link
+              href="/lobby"
+              className="flex-1 rounded-xl border border-white/10 bg-slate-800 hover:bg-slate-700 py-3 text-xs font-bold text-white transition"
+            >
+              Voltar ao Lobby
+            </Link>
+            {isHost && (
+              <button
+                type="button"
+                onClick={handleRestartSeason}
+                disabled={busyAction !== null}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 text-xs font-extrabold text-white cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Nova Temporada
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Tela de Lobby de Espera antes de iniciar a temporada
@@ -1212,6 +1374,64 @@ export default function GameRoomClient({
                   </div>
                 ))}
               </div>
+
+              {/* Card de Temporada, Inflação e Procurador */}
+              <div className="border-t border-white/10 pt-3 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-slate-300 font-semibold">
+                    <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
+                    Inflação: {Number(activeGame.inflation_rate ?? 1).toFixed(2)}x
+                  </span>
+                  {activeGame.ends_at && (
+                    <span className="text-slate-400">
+                      Fim: {new Date(activeGame.ends_at).toLocaleDateString("pt-BR")}
+                    </span>
+                  )}
+                </div>
+
+                {me && activePlayers.length > 1 && (
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                    <select
+                      value={me.attorney_player_id ?? ""}
+                      onChange={(e) => handleSetAttorney(e.target.value)}
+                      disabled={busyAction !== null}
+                      className="flex-1 rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
+                    >
+                      <option value="">Sem procurador</option>
+                      {activePlayers
+                        .filter((p) => p.id !== me.id)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            Procurador: {p.display_name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                {isHost && (
+                  <div className="flex gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleRunEconomyTick}
+                      disabled={busyAction !== null}
+                      className="flex-1 rounded-xl border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 py-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
+                    >
+                      📈 Boletim Econômico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRestartSeason}
+                      disabled={busyAction !== null}
+                      className="rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 py-1.5 text-[11px] font-bold text-red-200 cursor-pointer"
+                      title="Reiniciar temporada"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1448,6 +1668,11 @@ export default function GameRoomClient({
       </nav>
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <WhileAwayModal
+        summary={whileAway}
+        inflationRate={activeGame.inflation_rate ?? 1}
+        onClose={() => setWhileAway(null)}
+      />
     </div>
   );
 }

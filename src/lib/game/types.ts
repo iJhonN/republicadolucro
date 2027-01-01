@@ -42,6 +42,8 @@ export interface Game {
   live_mode: boolean;
   treasury: number;
   inflation_rate: number;
+  winner_player_id?: string | null;
+  last_economy_tick_at?: string;
   created_at: string;
   started_at: string | null;
   ends_at: string | null;
@@ -65,6 +67,8 @@ export interface Player {
   in_jail_until: string | null;
   turn_order: number;
   is_bankrupt: boolean;
+  last_seen_at?: string;
+  attorney_player_id?: string | null;
   created_at: string;
 }
 
@@ -152,4 +156,18 @@ export interface Contract {
   terms: Record<string, unknown>;
   status: "pending" | "active" | "completed" | "broken";
   created_at: string;
+}
+
+export interface WhileAwaySummary {
+  since: string;
+  event_count: number;
+  rent_earned: number;
+  rent_paid: number;
+  events: {
+    id: string;
+    kind: string;
+    title: string;
+    body: string;
+    created_at: string;
+  }[];
 }
