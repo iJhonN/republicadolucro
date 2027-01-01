@@ -40,6 +40,7 @@ export default function LobbyClient({
   const [games, setGames] = useState<Game[]>(initialGames);
   const [roomName, setRoomName] = useState("");
   const [seasonDays, setSeasonDays] = useState(21);
+  const [startingBalance, setStartingBalance] = useState(15000);
   const [liveMode, setLiveMode] = useState(true);
   const [inviteCode, setInviteCode] = useState("");
   const [loading, setLoading] = useState<"create" | "join" | string | null>(null);
@@ -58,6 +59,7 @@ export default function LobbyClient({
         p_name: roomName.trim() || "República dos Amigos",
         p_season_days: seasonDays,
         p_live_mode: liveMode,
+        p_starting_balance: startingBalance,
       });
 
       if (rpcError) throw rpcError;
@@ -274,6 +276,48 @@ export default function LobbyClient({
                   {liveMode ? "⚡ Noite de Jogo" : "⏳ Casual (3h)"}
                 </button>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-300">
+                  Dinheiro inicial de cada jogador
+                </label>
+                <span className="font-mono text-xs font-bold text-emerald-300">
+                  R$ {startingBalance.toLocaleString("pt-BR")}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { val: 5000, label: "5k" },
+                  { val: 15000, label: "15k" },
+                  { val: 30000, label: "30k" },
+                  { val: 50000, label: "50k" },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setStartingBalance(opt.val)}
+                    className={`rounded-xl border py-1.5 text-xs font-bold transition cursor-pointer ${
+                      startingBalance === opt.val
+                        ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                        : "border-white/10 bg-slate-950/90 text-slate-300 hover:border-white/25"
+                    }`}
+                  >
+                    R$ {opt.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={3000}
+                max={200000}
+                step={1000}
+                value={startingBalance}
+                onChange={(e) => setStartingBalance(Number(e.target.value))}
+                className="w-full rounded-xl border border-white/10 bg-slate-950/90 px-3 py-1.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
+                placeholder="Ou digite um valor (R$ 3.000 a 200.000)"
+              />
             </div>
 
             <button

@@ -153,18 +153,10 @@ export default function MarketPanel({
   );
 
   const auctionableTiles = useMemo(() => {
-    const own = myProperties
+    return myProperties
       .filter((p) => !p.is_mortgaged)
       .map((p) => BOARD_TILES[p.tile_index]);
-    if (!isHost) return own;
-    const ownedSet = new Set(
-      properties.filter((p) => p.owner_id).map((p) => p.tile_index)
-    );
-    const free = BOARD_TILES.filter(
-      (t) => t.kind === "property" && !ownedSet.has(t.index)
-    );
-    return [...own, ...free];
-  }, [myProperties, properties, isHost]);
+  }, [myProperties]);
 
   const netWorth = me ? computeNetWorth(me, properties) : 0;
   const creditLimit = Math.max(5000, Math.round(netWorth * 0.5));

@@ -8,7 +8,7 @@ import {
   getTileGridPosition,
 } from "@/lib/game/board";
 import type { Player, Property, RollResult } from "@/lib/game/types";
-import { BookOpen, Dices, Lightbulb, Loader2, ShoppingBag } from "lucide-react";
+import { BookOpen, Dices, Gavel, Lightbulb, Loader2, ShoppingBag } from "lucide-react";
 
 interface Board2DProps {
   players: Player[];
@@ -18,6 +18,7 @@ interface Board2DProps {
   onSelectTile: (index: number) => void;
   onRoll: () => void;
   onBuyCurrent: () => void;
+  onAuctionCurrent: () => void;
   onOpenRules: () => void;
   lastRoll: RollResult | null;
   busyAction: string | null;
@@ -67,6 +68,7 @@ export default function Board2D({
   onSelectTile,
   onRoll,
   onBuyCurrent,
+  onAuctionCurrent,
   onOpenRules,
   lastRoll,
   busyAction,
@@ -92,11 +94,12 @@ export default function Board2D({
   const isMyTurn =
     !currentTurnPlayerId || !me || currentTurnPlayerId === me.id;
   const orderedPlayers = [...players].sort((a, b) => a.turn_order - b.turn_order);
-  const canBuyCurrent =
+  const isFreeProperty =
     Boolean(me) &&
     currentTile.kind === "property" &&
-    (!currentProp || !currentProp.owner_id) &&
-    (me?.balance ?? 0) >= currentTile.price;
+    (!currentProp || !currentProp.owner_id);
+  const canBuyCurrent =
+    isFreeProperty && (me?.balance ?? 0) >= currentTile.price;
 
   const myProps = me ? properties.filter((p) => p.owner_id === me.id) : [];
   const lowConditionProp = myProps.find((p) => p.condition < 70);
@@ -315,22 +318,40 @@ export default function Board2D({
 
             {/* Botões de ação principais */}
             <div className="relative z-10 w-full max-w-xs space-y-1.5 sm:space-y-2">
-              {canBuyCurrent && (
-                <button
-                  type="button"
-                  onClick={onBuyCurrent}
-                  disabled={busyAction !== null}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:translate-y-0.5 disabled:opacity-50 py-1.5 sm:py-2.5 px-2.5 text-[11px] sm:text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/25 transition cursor-pointer"
-                >
-                  {busyAction === "buy" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              {isFreeProperty && (
+                <div className="flex gap-1.5">
+                  {canBuyCurrent && (
+                    <button
+                      type="button"
+                      onClick={onBuyCurrent}
+                      disabled={busyAction !== null}
+                      className="flex-1 flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:translate-y-0.5 disabled:opacity-50 py-1.5 sm:py-2 px-2 text-[10px] sm:text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/25 transition cursor-pointer"
+                    >
+                      {busyAction === "buy" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShoppingBag className="h-3.5 w-3.5" />
+                      )}
+                      <span className="truncate">
+                        Comprar ({formatMoney(currentTile.price)})
+                      </span>
+                    </button>
                   )}
-                  <span className="truncate">
-                    Comprar ({formatMoney(currentTile.price)})
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onAuctionCurrent}
+                    disabled={busyAction !== null}
+                    title="Mandar este terreno livre para leilão (todos podem dar lance!)"
+                    className="flex items-center justify-center gap-1 rounded-xl border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 py-1.5 sm:py-2 px-2.5 text-[10px] sm:text-xs font-extrabold text-amber-200 transition cursor-pointer shrink-0"
+                  >
+                    {busyAction === "auction-current" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Gavel className="h-3.5 w-3.5" />
+                    )}
+                    <span>Leiloar</span>
+                  </button>
+                </div>
               )}
 
               <div className="flex gap-1.5 sm:gap-2">

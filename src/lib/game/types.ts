@@ -40,6 +40,7 @@ export interface Game {
   season_days: number;
   max_players: number;
   live_mode: boolean;
+  starting_balance?: number;
   treasury: number;
   inflation_rate: number;
   winner_player_id?: string | null;

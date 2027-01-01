@@ -915,6 +915,34 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleAuctionCurrentTile() {
+    if (!me) return;
+    setBusyAction("auction-current");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("create_auction", {
+        p_game_id: activeGame.id,
+        p_tile_index: me.position,
+        p_kind: "english",
+        p_duration_seconds: 180,
+      });
+      if (error) throw error;
+      upsertAuction(data as Auction);
+      playSound("gavel");
+      setSideTab("market");
+      setActiveTab("market");
+      setMobilePanelOpen(true);
+      showToast("success", "Terreno enviado para leilão! Todos podem dar lance.");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao leiloar terreno."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleUpgradeProperty(tileIndex: number) {
     setBusyAction(`upgrade-${tileIndex}`);
     try {
@@ -1611,6 +1639,7 @@ export default function GameRoomClient({
             }}
             onRoll={handleRollDice}
             onBuyCurrent={handleBuyProperty}
+            onAuctionCurrent={handleAuctionCurrentTile}
             onOpenRules={() => setRulesOpen(true)}
             lastRoll={lastRoll}
             busyAction={busyAction}
