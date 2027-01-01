@@ -5,11 +5,15 @@ import type {
   Auction,
   ChatMessage,
   Contract,
+  Election,
   Game,
   GameEvent,
   Loan,
   Player,
   Property,
+  Proposal,
+  TaxLaws,
+  Tender,
 } from "@/lib/game/types";
 
 interface GamePageProps {
@@ -39,6 +43,9 @@ export default async function GamePage({ params }: GamePageProps) {
     auctionsRes,
     loansRes,
     contractsRes,
+    electionsRes,
+    lawsRes,
+    tendersRes,
   ] = await Promise.all([
     supabase.from("games").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -77,11 +84,30 @@ export default async function GamePage({ params }: GamePageProps) {
       .eq("game_id", id)
       .order("created_at", { ascending: false })
       .limit(40),
+    supabase
+      .from("elections")
+      .select("*")
+      .eq("game_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    supabase.from("laws").select("*").eq("game_id", id).maybeSingle(),
+    supabase
+      .from("tenders")
+      .select("*")
+      .eq("game_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20),
   ]);
 
   if (!gameRes.data) {
     redirect("/lobby");
   }
+
+  const tenderIds = ((tendersRes.data ?? []) as Tender[]).map((t) => t.id);
+  const proposalsRes =
+    tenderIds.length > 0
+      ? await supabase.from("proposals").select("*").in("tender_id", tenderIds)
+      : { data: [] };
 
   return (
     <GameRoomClient
@@ -93,6 +119,10 @@ export default async function GamePage({ params }: GamePageProps) {
       initialAuctions={(auctionsRes.data ?? []) as Auction[]}
       initialLoans={(loansRes.data ?? []) as Loan[]}
       initialContracts={(contractsRes.data ?? []) as Contract[]}
+      initialElections={(electionsRes.data ?? []) as Election[]}
+      initialLaws={(lawsRes.data as TaxLaws | null) ?? null}
+      initialTenders={(tendersRes.data ?? []) as Tender[]}
+      initialProposals={(proposalsRes.data ?? []) as Proposal[]}
       currentUserId={user.id}
     />
   );

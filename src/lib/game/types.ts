@@ -43,6 +43,7 @@ export interface Game {
   treasury: number;
   inflation_rate: number;
   winner_player_id?: string | null;
+  last_mayor_player_id?: string | null;
   last_economy_tick_at?: string;
   created_at: string;
   started_at: string | null;
@@ -170,4 +171,51 @@ export interface WhileAwaySummary {
     body: string;
     created_at: string;
   }[];
+}
+
+export interface Election {
+  id: string;
+  game_id: string;
+  office: "prefeito" | "juiz" | "impeachment";
+  closes_at: string;
+  winner_player_id: string | null;
+  status: "open" | "closed";
+  created_at: string;
+}
+
+export interface TaxLaws {
+  id: string;
+  game_id: string;
+  property_tax_rate: number;
+  income_tax_rate: number;
+  transaction_tax_rate: number;
+  updated_at: string;
+}
+
+export interface Tender {
+  id: string;
+  game_id: string;
+  created_by: string | null;
+  work_type: "asfalto" | "hospital" | "escola" | "porto" | "estadio";
+  district: string | null;
+  budget_cap: number;
+  deadline_days: number;
+  closes_at: string;
+  winner_proposal_id: string | null;
+  winner_player_id?: string | null;
+  winner_is_npc?: boolean;
+  award_justification?: string | null;
+  status: "open" | "awarded" | "completed" | "annulled";
+  created_at: string;
+}
+
+export interface Proposal {
+  id: string;
+  tender_id: string;
+  player_id: string;
+  price: number;
+  quality: "baixa" | "media" | "alta";
+  duration_days: number;
+  score: number | null;
+  created_at: string;
 }

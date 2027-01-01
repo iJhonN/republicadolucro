@@ -3,12 +3,16 @@ import type {
   Auction,
   ChatMessage,
   Contract,
+  Election,
   Game,
   GameEvent,
   Loan,
   Player,
   Property,
+  Proposal,
   RollResult,
+  TaxLaws,
+  Tender,
 } from "@/lib/game/types";
 
 interface GameState {
@@ -20,6 +24,10 @@ interface GameState {
   auctions: Auction[];
   loans: Loan[];
   contracts: Contract[];
+  elections: Election[];
+  laws: TaxLaws | null;
+  tenders: Tender[];
+  proposals: Proposal[];
   currentUserId: string | null;
   selectedTile: number | null;
   lastRoll: RollResult | null;
@@ -35,6 +43,10 @@ interface GameState {
     auctions: Auction[];
     loans: Loan[];
     contracts: Contract[];
+    elections: Election[];
+    laws: TaxLaws | null;
+    tenders: Tender[];
+    proposals: Proposal[];
     currentUserId: string;
   }) => void;
   setGame: (game: Game) => void;
@@ -43,6 +55,10 @@ interface GameState {
   upsertAuction: (auction: Auction) => void;
   upsertLoan: (loan: Loan) => void;
   upsertContract: (contract: Contract) => void;
+  upsertElection: (election: Election) => void;
+  setLaws: (laws: TaxLaws) => void;
+  upsertTender: (tender: Tender) => void;
+  upsertProposal: (proposal: Proposal) => void;
   pushEvent: (event: GameEvent) => void;
   pushMessage: (message: ChatMessage) => void;
   setSelectedTile: (tileIndex: number | null) => void;
@@ -63,6 +79,10 @@ export const useGameStore = create<GameState>((set) => ({
   auctions: [],
   loans: [],
   contracts: [],
+  elections: [],
+  laws: null,
+  tenders: [],
+  proposals: [],
   currentUserId: null,
   selectedTile: null,
   lastRoll: null,
@@ -78,6 +98,10 @@ export const useGameStore = create<GameState>((set) => ({
     auctions,
     loans,
     contracts,
+    elections,
+    laws,
+    tenders,
+    proposals,
     currentUserId,
   }) =>
     set({
@@ -89,6 +113,10 @@ export const useGameStore = create<GameState>((set) => ({
       auctions,
       loans,
       contracts,
+      elections,
+      laws,
+      tenders,
+      proposals,
       currentUserId,
     }),
 
@@ -142,6 +170,38 @@ export const useGameStore = create<GameState>((set) => ({
         contracts: exists
           ? state.contracts.map((c) => (c.id === contract.id ? contract : c))
           : [contract, ...state.contracts],
+      };
+    }),
+
+  upsertElection: (election) =>
+    set((state) => {
+      const exists = state.elections.some((e) => e.id === election.id);
+      return {
+        elections: exists
+          ? state.elections.map((e) => (e.id === election.id ? election : e))
+          : [election, ...state.elections],
+      };
+    }),
+
+  setLaws: (laws) => set({ laws }),
+
+  upsertTender: (tender) =>
+    set((state) => {
+      const exists = state.tenders.some((t) => t.id === tender.id);
+      return {
+        tenders: exists
+          ? state.tenders.map((t) => (t.id === tender.id ? tender : t))
+          : [tender, ...state.tenders],
+      };
+    }),
+
+  upsertProposal: (proposal) =>
+    set((state) => {
+      const exists = state.proposals.some((p) => p.id === proposal.id);
+      return {
+        proposals: exists
+          ? state.proposals.map((p) => (p.id === proposal.id ? proposal : p))
+          : [proposal, ...state.proposals],
       };
     }),
 

@@ -90,7 +90,7 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 - [x] **Fase 2 — Jogo mínimo:** tabuleiro 2D de 40 casas, dado no servidor, compra, evolução, conservação, aluguel, ranking de Legado, Jornal, Chat e PWA.
 - [x] **Fase 3 — Mercado:** leilões (Inglês, Holandês, Lance Fechado), empréstimos bancários (8%), hipoteca e contratos entre jogadores (formais e "de boca").
 - [x] **Fase 4 — Tempo longo:** cron diário (`pg_cron`), inflação dinâmica, imposto progressivo/antimonopólio, resumo "Enquanto você estava fora", procurador e encerramento/reinício de temporada.
-- [ ] **Fase 5 — Política:** eleições para Prefeito, Juiz e Fiscal-Delegado, Cofre Público e licitações de obras.
+- [x] **Fase 5 — Política:** eleições para Prefeito, Juiz e Fiscal-Delegado, impeachment, alíquotas de impostos, Cofre Público e licitações de obras com propostas secretas e Construtora NPC.
 - [ ] **Fase 6 — Crime:** corrupção, dinheiro sujo, lavagem, pistas ocultas, investigações, Tribunal e Cadeia.
 - [ ] **Fase 7 — Extras:** Bolsa de Valores, eventos globais, profissões iniciais e conquistas.
 
