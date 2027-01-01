@@ -69,6 +69,7 @@ import {
   Newspaper,
   Play,
   RotateCcw,
+  RotateCw,
   Scale,
   Send,
   Shield,
@@ -231,6 +232,35 @@ export default function GameRoomClient({
     setSoundOn(next);
     setSoundEnabled(next);
     if (next) playSound("notify");
+  }
+
+  async function handleToggleOrientation() {
+    if (typeof window === "undefined") return;
+    const isCurrentlyLandscape = window.innerWidth > window.innerHeight;
+    const target = isCurrentlyLandscape ? "portrait" : "landscape";
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+      | undefined;
+
+    if (orientation?.lock) {
+      try {
+        await orientation.lock(target);
+        showToast(
+          "info",
+          target === "landscape"
+            ? "Tela girada para deitado (paisagem)."
+            : "Tela girada para em pé (retrato)."
+        );
+        return;
+      } catch {
+        // Alguns navegadores exigem rotação física ou tela cheia
+      }
+    }
+
+    showToast(
+      "info",
+      "Rotação livre ativada — basta girar o celular (verifique se a rotação automática do aparelho está ligada)."
+    );
   }
 
   function pushLiveAlert(
@@ -1316,8 +1346,16 @@ export default function GameRoomClient({
             </div>
           )}
 
-          {/* Direita: Som + Notificações + Instalar App + Regras + Noite de Jogo */}
+          {/* Direita: Girar Tela (mobile) + Som + Notificações + Instalar App + Regras + Noite de Jogo */}
           <div className="order-2 md:order-3 landscape:order-3 flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleOrientation}
+              title="Alternar tela em pé / deitada"
+              className="inline-flex lg:hidden items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-300 hover:text-white px-2 py-1 text-[11px] font-bold transition cursor-pointer"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={handleToggleSound}

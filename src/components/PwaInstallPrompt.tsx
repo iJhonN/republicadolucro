@@ -29,16 +29,6 @@ export default function PwaInstallPrompt() {
         true;
     setIsStandalone(standalone);
 
-    // Tenta travar orientação horizontal quando aberto como app instalado (Android/Chrome)
-    if (standalone && "orientation" in screen) {
-      const orientation = screen.orientation as ScreenOrientation & {
-        lock?: (mode: string) => Promise<void>;
-      };
-      orientation.lock?.("landscape").catch(() => {
-        // iOS e alguns navegadores ignoram lock sem fullscreen
-      });
-    }
-
     // Bloqueia pinch-zoom no Safari iOS (gesturestart)
     function preventGesture(e: Event) {
       e.preventDefault();

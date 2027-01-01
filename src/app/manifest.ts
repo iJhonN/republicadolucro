@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Jogo 2D casual de economia, política e trapaça para grupos de 2 a 5 amigos.",
     start_url: "/",
     display: "standalone",
-    orientation: "landscape",
+    orientation: "any",
     background_color: "#070b14",
     theme_color: "#070b14",
     lang: "pt-BR",
