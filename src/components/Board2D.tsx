@@ -112,8 +112,8 @@ export default function Board2D({
     <div
       className={`w-full max-w-[min(660px,calc(100dvh-115px))] lg:w-full lg:max-w-[min(660px,calc(100dvh-115px))] mx-auto select-none transition-all duration-300 ${
         compactMobileLandscape
-          ? "landscape:max-lg:w-[min(calc(100dvh-50px),44vw)]"
-          : "landscape:max-lg:w-[min(calc(100dvh-48px),82vw)]"
+          ? "landscape:max-lg:w-[min(calc(100dvh-54px-env(safe-area-inset-top)-env(safe-area-inset-bottom)),42vw)]"
+          : "landscape:max-lg:w-[min(calc(100dvh-52px-env(safe-area-inset-top)-env(safe-area-inset-bottom)),78vw)]"
       }`}
     >
       {/* Moldura luxuosa do tabuleiro */}

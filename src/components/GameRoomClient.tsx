@@ -1036,8 +1036,8 @@ export default function GameRoomClient({
 
   return (
     <div className="min-h-dvh text-slate-100 pb-20 landscape:pb-2 lg:pb-8">
-      {/* Header responsivo ultra-compacto (1 linha no desktop e no celular deitado) */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070b14]/90 backdrop-blur-xl px-[env(safe-area-inset-left)]">
+      {/* Header responsivo ultra-compacto com suporte a Notch e Dynamic Island */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070b14]/90 backdrop-blur-xl pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="mx-auto max-w-7xl px-3 sm:px-4 py-1.5 sm:py-2 flex flex-wrap md:flex-nowrap landscape:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
           {/* Esquerda: Voltar + Nome da sala + Código + Cofre */}
           <div className="flex items-center gap-2 min-w-0">
@@ -1197,9 +1197,9 @@ export default function GameRoomClient({
         </div>
       )}
 
-      {/* Conteúdo principal (no celular deitado: tabuleiro expandido por padrão; ao clicar num botão lateral, o tabuleiro encolhe e mostra o painel!) */}
+      {/* Conteúdo principal (respeitando Notch / Dynamic Island nas laterais e barra inferior no iPhone/Android) */}
       <main
-        className={`mx-auto max-w-[1440px] px-1.5 sm:px-3 lg:px-4 pt-1.5 lg:pt-2 grid gap-2 lg:gap-3 lg:grid-cols-[auto_1fr] items-start transition-all duration-300 ${
+        className={`mx-auto max-w-[1440px] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] lg:px-4 pt-1.5 lg:pt-2 grid gap-2 lg:gap-3 lg:grid-cols-[auto_1fr] items-start transition-all duration-300 ${
           mobilePanelOpen
             ? "landscape:max-lg:grid-cols-[auto_1fr_auto]"
             : "landscape:max-lg:grid-cols-[1fr_auto]"
@@ -2314,12 +2314,15 @@ export default function GameRoomClient({
         </div>
       </main>
 
-      {/* Balão flutuante de Chat (com bolinha vermelha de mensagens não lidas) */}
+      {/* Balão flutuante de Chat (respeitando safe-area / Dynamic Island e barra home) */}
       <button
         type="button"
         onClick={() => setChatOpen((v) => !v)}
         aria-label="Abrir chat da sala"
-        className="fixed bottom-16 right-3 landscape:bottom-3 lg:bottom-5 lg:right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-2xl shadow-emerald-900/60 border border-white/20 transition active:scale-95 cursor-pointer"
+        style={{
+          right: "max(0.75rem, env(safe-area-inset-right))",
+        }}
+        className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] landscape:bottom-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-2xl shadow-emerald-900/60 border border-white/20 transition active:scale-95 cursor-pointer"
       >
         {chatOpen ? (
           <X className="h-5 w-5" />
@@ -2335,7 +2338,12 @@ export default function GameRoomClient({
 
       {/* Gaveta / Popover flutuante do Chat */}
       {chatOpen && (
-        <div className="fixed inset-x-3 bottom-30 landscape:inset-x-auto landscape:right-4 landscape:bottom-16 lg:right-5 lg:bottom-20 z-40 w-auto landscape:w-[340px] lg:w-[360px] h-[58dvh] landscape:h-[75dvh] lg:h-[460px] rounded-3xl border border-white/15 bg-[#0c1322]/95 backdrop-blur-xl p-3.5 flex flex-col shadow-2xl shadow-black/80">
+        <div
+          style={{
+            right: "max(0.75rem, env(safe-area-inset-right))",
+          }}
+          className="fixed left-[max(0.75rem,env(safe-area-inset-left))] bottom-[calc(7.75rem+env(safe-area-inset-bottom))] landscape:left-auto landscape:bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:left-auto lg:bottom-20 z-40 w-auto landscape:w-[340px] lg:w-[360px] h-[56dvh] landscape:h-[72dvh] lg:h-[460px] rounded-3xl border border-white/15 bg-[#0c1322]/95 backdrop-blur-xl p-3.5 flex flex-col shadow-2xl shadow-black/80"
+        >
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
             <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
               <MessageSquare className="h-4 w-4 text-emerald-400" />

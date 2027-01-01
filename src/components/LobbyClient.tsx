@@ -131,8 +131,8 @@ export default function LobbyClient({
 
   return (
     <div className="min-h-screen text-slate-100 pb-14">
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#070b14]/85 backdrop-blur-xl">
+      {/* Header com suporte a Notch / Dynamic Island */}
+      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#070b14]/85 backdrop-blur-xl pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/25 to-amber-500/20 border border-amber-400/30 text-amber-300 shadow-lg shadow-emerald-500/10">
@@ -171,7 +171,7 @@ export default function LobbyClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pt-6 space-y-6">
+      <main className="mx-auto max-w-5xl pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pt-6 space-y-6">
         {/* Banner Guia Rápido */}
         <div className="rounded-3xl border border-emerald-500/20 bg-gradient-to-r from-emerald-500/10 via-slate-900/85 to-amber-500/10 p-5 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
