@@ -2251,8 +2251,8 @@ export default function GameRoomClient({
           </div>
         </aside>
 
-        {/* Barra lateral vertical de botões no celular deitado (landscape < lg) */}
-        <div className="hidden landscape:flex lg:hidden flex-col gap-1 rounded-2xl border border-white/10 bg-slate-900/90 p-1 max-h-[calc(100dvh-48px)] overflow-y-auto shrink-0">
+        {/* Barra lateral vertical de botões APENAS no celular deitado (landscape e menor que lg) */}
+        <div className="hidden landscape:max-lg:flex flex-col gap-1 rounded-2xl border border-white/10 bg-slate-900/90 p-1 max-h-[calc(100dvh-48px)] overflow-y-auto shrink-0">
           {(
             [
               ["guide", "Casa", Lightbulb],
