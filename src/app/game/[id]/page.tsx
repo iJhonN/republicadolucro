@@ -4,6 +4,7 @@ import GameRoomClient from "@/components/GameRoomClient";
 import type {
   Auction,
   ChatMessage,
+  Company,
   Contract,
   CourtCase,
   Election,
@@ -14,6 +15,7 @@ import type {
   Player,
   Property,
   Proposal,
+  Shareholding,
   TaxLaws,
   Tender,
 } from "@/lib/game/types";
@@ -50,6 +52,7 @@ export default async function GamePage({ params }: GamePageProps) {
     tendersRes,
     evidenceRes,
     casesRes,
+    companiesRes,
   ] = await Promise.all([
     supabase.from("games").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -113,6 +116,12 @@ export default async function GamePage({ params }: GamePageProps) {
       .eq("game_id", id)
       .order("created_at", { ascending: false })
       .limit(30),
+    supabase
+      .from("companies")
+      .select("*")
+      .eq("game_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20),
   ]);
 
   if (!gameRes.data) {
@@ -120,10 +129,16 @@ export default async function GamePage({ params }: GamePageProps) {
   }
 
   const tenderIds = ((tendersRes.data ?? []) as Tender[]).map((t) => t.id);
-  const proposalsRes =
+  const companyIds = ((companiesRes.data ?? []) as Company[]).map((c) => c.id);
+
+  const [proposalsRes, shareholdingsRes] = await Promise.all([
     tenderIds.length > 0
-      ? await supabase.from("proposals").select("*").in("tender_id", tenderIds)
-      : { data: [] };
+      ? supabase.from("proposals").select("*").in("tender_id", tenderIds)
+      : Promise.resolve({ data: [] }),
+    companyIds.length > 0
+      ? supabase.from("shareholdings").select("*").in("company_id", companyIds)
+      : Promise.resolve({ data: [] }),
+  ]);
 
   return (
     <GameRoomClient
@@ -141,6 +156,8 @@ export default async function GamePage({ params }: GamePageProps) {
       initialProposals={(proposalsRes.data ?? []) as Proposal[]}
       initialEvidence={(evidenceRes.data ?? []) as Evidence[]}
       initialCases={(casesRes.data ?? []) as CourtCase[]}
+      initialCompanies={(companiesRes.data ?? []) as Company[]}
+      initialShareholdings={(shareholdingsRes.data ?? []) as Shareholding[]}
       currentUserId={user.id}
     />
   );

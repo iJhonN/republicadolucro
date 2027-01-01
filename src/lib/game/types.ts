@@ -70,6 +70,8 @@ export interface Player {
   is_bankrupt: boolean;
   last_seen_at?: string;
   attorney_player_id?: string | null;
+  profession?: "comerciante" | "advogado" | "contador" | "construtor" | "influenciador";
+  profession_chosen?: boolean;
   created_at: string;
 }
 
@@ -241,4 +243,23 @@ export interface CourtCase {
   fine_amount: number;
   closes_at: string;
   created_at: string;
+}
+
+export interface Company {
+  id: string;
+  game_id: string;
+  founder_player_id: string;
+  name: string;
+  ticker: string;
+  share_price: number;
+  total_shares: number;
+  available_shares: number;
+  created_at: string;
+}
+
+export interface Shareholding {
+  id: string;
+  company_id: string;
+  player_id: string;
+  shares: number;
 }

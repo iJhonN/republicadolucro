@@ -19,6 +19,7 @@ import {
 import type {
   Auction,
   ChatMessage,
+  Company,
   Contract,
   CourtCase,
   Election,
@@ -30,6 +31,7 @@ import type {
   Property,
   Proposal,
   RollResult,
+  Shareholding,
   TaxLaws,
   Tender,
   WhileAwaySummary,
@@ -87,6 +89,8 @@ interface GameRoomClientProps {
   initialProposals: Proposal[];
   initialEvidence: Evidence[];
   initialCases: CourtCase[];
+  initialCompanies: Company[];
+  initialShareholdings: Shareholding[];
   currentUserId: string;
 }
 
@@ -115,6 +119,8 @@ export default function GameRoomClient({
   initialProposals,
   initialEvidence,
   initialCases,
+  initialCompanies,
+  initialShareholdings,
   currentUserId,
 }: GameRoomClientProps) {
   const {
@@ -132,6 +138,8 @@ export default function GameRoomClient({
     proposals,
     evidence,
     cases,
+    companies,
+    shareholdings,
     selectedTile,
     lastRoll,
     busyAction,
@@ -149,6 +157,8 @@ export default function GameRoomClient({
     upsertProposal,
     upsertEvidence,
     upsertCase,
+    upsertCompany,
+    upsertShareholding,
     pushEvent,
     pushMessage,
     setSelectedTile,
@@ -169,6 +179,11 @@ export default function GameRoomClient({
     | "chat"
   >("guide");
   const [chatInput, setChatInput] = useState("");
+  const [chatRecipientId, setChatRecipientId] = useState<string>("");
+  const [newsHeadline, setNewsHeadline] = useState("");
+  const [newsBody, setNewsBody] = useState("");
+  const [newsTargetId, setNewsTargetId] = useState("");
+  const [newsIsFake, setNewsIsFake] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [hideRotateHint, setHideRotateHint] = useState(false);
@@ -190,6 +205,8 @@ export default function GameRoomClient({
       proposals: initialProposals,
       evidence: initialEvidence,
       cases: initialCases,
+      companies: initialCompanies,
+      shareholdings: initialShareholdings,
       currentUserId,
     });
   }, [
@@ -207,6 +224,8 @@ export default function GameRoomClient({
     initialProposals,
     initialEvidence,
     initialCases,
+    initialCompanies,
+    initialShareholdings,
     currentUserId,
     setSnapshot,
   ]);
@@ -371,6 +390,29 @@ export default function GameRoomClient({
           if (payload.new) upsertCase(payload.new as CourtCase);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "companies",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertCompany(payload.new as Company);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "shareholdings",
+        },
+        (payload) => {
+          if (payload.new) upsertShareholding(payload.new as Shareholding);
+        }
+      )
       .subscribe();
 
     return () => {
@@ -389,6 +431,8 @@ export default function GameRoomClient({
     upsertTender,
     upsertEvidence,
     upsertCase,
+    upsertCompany,
+    upsertShareholding,
     pushEvent,
     pushMessage,
   ]);
@@ -594,11 +638,75 @@ export default function GameRoomClient({
     const { error } = await supabase.from("messages").insert({
       game_id: activeGame.id,
       sender_player_id: me.id,
+      recipient_player_id: chatRecipientId || null,
       content: text,
     });
     if (error) {
       showToast("error", error.message);
       setChatInput(text);
+    }
+  }
+
+  async function handleChooseProfession(
+    prof: "comerciante" | "advogado" | "contador" | "construtor" | "influenciador"
+  ) {
+    setBusyAction("profession");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("choose_profession", {
+        p_game_id: activeGame.id,
+        p_profession: prof,
+      });
+      if (error) throw error;
+      upsertPlayer(data as Player);
+      showToast("success", `Profissão definida: ${prof}!`);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao escolher profissão.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handlePublishNews(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newsHeadline.trim()) return;
+    setBusyAction("news");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("publish_news", {
+        p_game_id: activeGame.id,
+        p_headline: newsHeadline.trim(),
+        p_body: newsBody.trim(),
+        p_target_player_id: newsTargetId || null,
+        p_is_fake: newsIsFake,
+      });
+      if (error) throw error;
+      setNewsHeadline("");
+      setNewsBody("");
+      setNewsTargetId("");
+      setNewsIsFake(false);
+      showToast("success", "Matéria publicada no Jornal da República!");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao publicar.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleTriggerCityEvent() {
+    setBusyAction("city-event");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("trigger_city_event", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      const res = data as { title?: string };
+      showToast("info", res.title ?? "Evento da Cidade disparado!");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro no evento.");
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -1369,12 +1477,15 @@ export default function GameRoomClient({
               auctions={auctions}
               loans={loans}
               contracts={contracts}
+              companies={companies}
+              shareholdings={shareholdings}
               isHost={isHost}
               onToast={showToast}
               onPropertyUpdated={upsertProperty}
               onAuctionUpdated={upsertAuction}
               onLoanUpdated={upsertLoan}
               onContractUpdated={upsertContract}
+              onCompanyUpdated={upsertCompany}
             />
           </div>
 
@@ -1504,50 +1615,102 @@ export default function GameRoomClient({
                 </span>
               </div>
 
+              {/* Escolha de Profissão Inicial (se ainda não escolheu) */}
+              {me && !me.profession_chosen && (
+                <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold text-amber-300">
+                    🎯 Escolha sua Profissão Inicial (bônus único):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["comerciante", "💼 Comerciante (+R$1k)"],
+                        ["advogado", "⚖️ Advogado (+5 Rep)"],
+                        ["contador", "🧮 Contador (+R$1k)"],
+                        ["construtor", "🏗️ Construtor (+3 Infl)"],
+                        ["influenciador", "📱 Influenciador (+10 Rep)"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => handleChooseProfession(id)}
+                        disabled={busyAction !== null}
+                        className="rounded-lg border border-white/10 bg-slate-950/80 hover:border-amber-400 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2">
-                {ranking.map((entry, idx) => (
-                  <div
-                    key={entry.player.id}
-                    className={`rounded-2xl border p-3 flex items-center justify-between gap-2 transition ${
-                      entry.player.user_id === currentUserId
-                        ? "border-emerald-500/40 bg-emerald-500/10"
-                        : "border-white/5 bg-slate-950/60"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`font-mono text-xs font-black w-5 ${
-                          idx === 0 ? "text-amber-300" : "text-slate-500"
-                        }`}
-                      >
-                        #{idx + 1}
-                      </span>
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm shadow"
-                        style={{ backgroundColor: entry.player.avatar_color }}
-                      >
-                        {entry.player.avatar_emoji}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate">
-                          {entry.player.display_name}
+                {ranking.map((entry, idx) => {
+                  const badges: string[] = [];
+                  if (entry.player.reputation >= 65) badges.push("🏅 Ficha Limpa");
+                  if (entry.netWorth >= 30000 || entry.propCount >= 5) badges.push("👑 Magnata");
+                  if (entry.player.dirty_money >= 3000) badges.push("🦊 Laranjal");
+                  if (entry.player.office !== "none") badges.push(`🏛️ ${entry.player.office}`);
+                  if (companies.some((c) => c.founder_player_id === entry.player.id)) {
+                    badges.push("📈 IPO");
+                  }
+                  return (
+                    <div
+                      key={entry.player.id}
+                      className={`rounded-2xl border p-3 flex items-center justify-between gap-2 transition ${
+                        entry.player.user_id === currentUserId
+                          ? "border-emerald-500/40 bg-emerald-500/10"
+                          : "border-white/5 bg-slate-950/60"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`font-mono text-xs font-black w-5 ${
+                            idx === 0 ? "text-amber-300" : "text-slate-500"
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm shadow"
+                          style={{ backgroundColor: entry.player.avatar_color }}
+                        >
+                          {entry.player.avatar_emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white truncate">
+                            {entry.player.display_name}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatMoney(entry.netWorth)} • {entry.propCount}{" "}
+                            imóveis
+                          </p>
+                          {badges.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {badges.map((b) => (
+                                <span
+                                  key={b}
+                                  className="rounded-md bg-slate-900 border border-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-200"
+                                >
+                                  {b}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-black text-amber-300">
+                          {entry.legacy}
                         </p>
-                        <p className="text-[11px] text-slate-400">
-                          {formatMoney(entry.netWorth)} • {entry.propCount}{" "}
-                          imóveis
+                        <p className="text-[10px] text-slate-500 uppercase">
+                          legado
                         </p>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-base font-black text-amber-300">
-                        {entry.legacy}
-                      </p>
-                      <p className="text-[10px] text-slate-500 uppercase">
-                        legado
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Card de Temporada, Inflação e Procurador */}
@@ -1715,11 +1878,81 @@ export default function GameRoomClient({
             }
           >
             <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 space-y-3 shadow-xl">
-              <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
-                <Newspaper className="h-4 w-4 text-sky-400" />
-                Jornal da República
-              </h2>
-              <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+                  <Newspaper className="h-4 w-4 text-sky-400" />
+                  Jornal da República
+                </h2>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={handleTriggerCityEvent}
+                    disabled={busyAction !== null}
+                    className="rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 text-[10px] font-extrabold text-amber-200 cursor-pointer"
+                  >
+                    🌪️ Evento Global
+                  </button>
+                )}
+              </div>
+
+              {/* Publicar matéria (R$ 300) */}
+              <form
+                onSubmit={handlePublishNews}
+                className="rounded-2xl border border-white/10 bg-slate-950/75 p-2.5 space-y-1.5 text-xs"
+              >
+                <input
+                  type="text"
+                  required
+                  maxLength={90}
+                  value={newsHeadline}
+                  onChange={(e) => setNewsHeadline(e.target.value)}
+                  placeholder="✍️ Escreva uma manchete (R$ 300)..."
+                  className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-white"
+                />
+                <input
+                  type="text"
+                  maxLength={220}
+                  value={newsBody}
+                  onChange={(e) => setNewsBody(e.target.value)}
+                  placeholder="Corpo da matéria (opcional)..."
+                  className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1 text-[11px] text-white"
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={newsTargetId}
+                    onChange={(e) => setNewsTargetId(e.target.value)}
+                    className="flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+                  >
+                    <option value="">Sem alvo (matéria comum)</option>
+                    {activePlayers
+                      .filter((p) => p.id !== me?.id)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Alvo: {p.display_name}
+                        </option>
+                      ))}
+                  </select>
+                  {newsTargetId && (
+                    <label className="inline-flex items-center gap-1 text-[10px] text-red-300 font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newsIsFake}
+                        onChange={(e) => setNewsIsFake(e.target.checked)}
+                      />
+                      Fake (-4 Rep / pista)
+                    </label>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={busyAction !== null || !newsHeadline.trim()}
+                    className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
+                  >
+                    Publicar
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
                 {events.map((ev) => (
                   <div
                     key={ev.id}
@@ -1737,17 +1970,33 @@ export default function GameRoomClient({
             </div>
           </div>
 
-          {/* CHAT */}
+          {/* CHAT (Geral e Privado) */}
           <div
             className={
               activeTab === "chat" || sideTab === "chat" ? "block" : "hidden"
             }
           >
             <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-4 flex flex-col h-[65vh] lg:h-[520px] shadow-xl">
-              <h2 className="text-sm font-extrabold flex items-center gap-2 pb-3 border-b border-white/10 text-white">
-                <MessageSquare className="h-4 w-4 text-emerald-400" />
-                Chat da Sala
-              </h2>
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+                <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+                  <MessageSquare className="h-4 w-4 text-emerald-400" />
+                  Chat
+                </h2>
+                <select
+                  value={chatRecipientId}
+                  onChange={(e) => setChatRecipientId(e.target.value)}
+                  className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value="">💬 Todos (Geral)</option>
+                  {activePlayers
+                    .filter((p) => p.id !== me?.id)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        🔒 Privado: {p.display_name}
+                      </option>
+                    ))}
+                </select>
+              </div>
 
               <div className="flex-1 overflow-y-auto py-3 space-y-2 pr-1">
                 {messages.length === 0 ? (
@@ -1759,6 +2008,9 @@ export default function GameRoomClient({
                     const sender = activePlayers.find(
                       (p) => p.id === m.sender_player_id
                     );
+                    const recipient = m.recipient_player_id
+                      ? activePlayers.find((p) => p.id === m.recipient_player_id)
+                      : null;
                     const isMine = sender?.user_id === currentUserId;
                     return (
                       <div
@@ -1768,12 +2020,16 @@ export default function GameRoomClient({
                         }`}
                       >
                         <span className="text-[10px] text-slate-500 px-1 mb-0.5">
+                          {recipient && "🔒 "}
                           {sender?.avatar_emoji}{" "}
                           {sender?.display_name ?? "Jogador"}
+                          {recipient ? ` → ${recipient.display_name}` : ""}
                         </span>
                         <div
                           className={`rounded-2xl px-3.5 py-2 text-xs max-w-[85%] ${
-                            isMine
+                            recipient
+                              ? "bg-violet-700/80 border border-violet-400/30 text-white"
+                              : isMine
                               ? "bg-emerald-600 text-white"
                               : "bg-slate-800 text-slate-100"
                           }`}
@@ -1794,7 +2050,11 @@ export default function GameRoomClient({
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Escreva no chat..."
+                  placeholder={
+                    chatRecipientId
+                      ? "Mensagem privada secreta..."
+                      : "Escreva no chat geral..."
+                  }
                   maxLength={500}
                   className="flex-1 rounded-xl border border-white/10 bg-slate-950/90 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
                 />

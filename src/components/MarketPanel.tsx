@@ -9,11 +9,13 @@ import {
 } from "@/lib/game/board";
 import type {
   Auction,
+  Company,
   Contract,
   Game,
   Loan,
   Player,
   Property,
+  Shareholding,
 } from "@/lib/game/types";
 import {
   AlertTriangle,
@@ -25,6 +27,7 @@ import {
   Loader2,
   Lock,
   Plus,
+  TrendingUp,
   X,
 } from "lucide-react";
 
@@ -36,15 +39,18 @@ interface MarketPanelProps {
   auctions: Auction[];
   loans: Loan[];
   contracts: Contract[];
+  companies: Company[];
+  shareholdings: Shareholding[];
   isHost: boolean;
   onToast: (type: "info" | "error" | "success", text: string) => void;
   onPropertyUpdated: (prop: Property) => void;
   onAuctionUpdated: (auction: Auction) => void;
   onLoanUpdated: (loan: Loan) => void;
   onContractUpdated: (contract: Contract) => void;
+  onCompanyUpdated: (company: Company) => void;
 }
 
-type SubTab = "bank" | "auctions" | "contracts";
+type SubTab = "bank" | "auctions" | "contracts" | "exchange";
 
 export default function MarketPanel({
   game,
@@ -54,16 +60,24 @@ export default function MarketPanel({
   auctions,
   loans,
   contracts,
+  companies,
+  shareholdings,
   isHost,
   onToast,
   onPropertyUpdated,
   onAuctionUpdated,
   onLoanUpdated,
   onContractUpdated,
+  onCompanyUpdated,
 }: MarketPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>("bank");
   const [busy, setBusy] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Bolsa
+  const [compName, setCompName] = useState("");
+  const [compTicker, setCompTicker] = useState("");
+  const [tradeQty, setTradeQty] = useState<Record<string, number>>({});
 
   // Banco
   const [loanAmount, setLoanAmount] = useState(2000);
@@ -387,6 +401,51 @@ export default function MarketPanel({
     }
   }
 
+  async function handleCreateCompany(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("ipo");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("create_company", {
+        p_game_id: game.id,
+        p_name: compName.trim(),
+        p_ticker: compTicker.trim().toUpperCase(),
+      });
+      if (error) throw error;
+      onCompanyUpdated(data as Company);
+      setCompName("");
+      setCompTicker("");
+      onToast("success", "IPO lançado na Bolsa de Valores! (+4 Influência)");
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "Erro ao abrir empresa.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleTradeShares(companyId: string, side: "buy" | "sell") {
+    const qty = Math.max(1, tradeQty[companyId] ?? 5);
+    setBusy(`trade-${companyId}-${side}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("trade_shares", {
+        p_company_id: companyId,
+        p_quantity: qty,
+        p_side: side,
+      });
+      if (error) throw error;
+      const res = data as { total?: number; new_price?: number };
+      onToast(
+        "success",
+        `${side === "buy" ? "Comprou" : "Vendeu"} ${qty} ações (${formatMoney(res.total ?? 0)}) • Nova cotação: ${formatMoney(res.new_price ?? 100)}`
+      );
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "Erro na operação.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function formatCountdown(endsAt: string) {
     const diff = Math.max(0, Math.floor((new Date(endsAt).getTime() - nowMs) / 1000));
     const m = Math.floor(diff / 60);
@@ -409,7 +468,7 @@ export default function MarketPanel({
   return (
     <div className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-3.5 space-y-3 shadow-xl text-xs">
       {/* Sub-abas do Mercado */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-950/90 p-1 border border-white/5">
+      <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-950/90 p-1 border border-white/5 text-[11px]">
         <button
           type="button"
           onClick={() => setSubTab("bank")}
@@ -419,7 +478,7 @@ export default function MarketPanel({
               : "text-slate-400 hover:text-white"
           }`}
         >
-          <Landmark className="h-3.5 w-3.5" />
+          <Landmark className="h-3 w-3" />
           Banco
         </button>
         <button
@@ -431,10 +490,10 @@ export default function MarketPanel({
               : "text-slate-400 hover:text-white"
           }`}
         >
-          <Gavel className="h-3.5 w-3.5" />
+          <Gavel className="h-3 w-3" />
           Leilões
           {activeAuctions.length > 0 && (
-            <span className="rounded-full bg-black/25 px-1.5 text-[10px]">
+            <span className="rounded-full bg-black/25 px-1 text-[9px]">
               {activeAuctions.length}
             </span>
           )}
@@ -448,13 +507,25 @@ export default function MarketPanel({
               : "text-slate-400 hover:text-white"
           }`}
         >
-          <Handshake className="h-3.5 w-3.5" />
+          <Handshake className="h-3 w-3" />
           Acordos
           {pendingForMe.length > 0 && (
-            <span className="rounded-full bg-red-500 text-white px-1.5 text-[10px]">
+            <span className="rounded-full bg-red-500 text-white px-1 text-[9px]">
               {pendingForMe.length}
             </span>
           )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("exchange")}
+          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 font-bold transition cursor-pointer ${
+            subTab === "exchange"
+              ? "bg-violet-600 text-white"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          <TrendingUp className="h-3 w-3" />
+          Bolsa
         </button>
       </div>
 
@@ -1012,6 +1083,119 @@ export default function MarketPanel({
                         </button>
                       </div>
                     )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+      {/* ==================== 4. BOLSA DE VALORES ==================== */}
+      {subTab === "exchange" && (
+        <div className="space-y-3">
+          <form
+            onSubmit={handleCreateCompany}
+            className="rounded-2xl border border-violet-500/30 bg-slate-950/80 p-3 space-y-2"
+          >
+            <p className="font-extrabold text-violet-300">
+              📈 Abrir Empresa na Bolsa (IPO • R$ 4.000)
+            </p>
+            <div className="grid grid-cols-[1fr_92px] gap-1.5">
+              <input
+                type="text"
+                required
+                placeholder="Nome (ex: LucroTech)"
+                value={compName}
+                onChange={(e) => setCompName(e.target.value)}
+                className="rounded-xl border border-white/10 bg-slate-900 px-2.5 py-1.5 text-white"
+              />
+              <input
+                type="text"
+                required
+                maxLength={6}
+                placeholder="LUCR3"
+                value={compTicker}
+                onChange={(e) => setCompTicker(e.target.value.toUpperCase())}
+                className="rounded-xl border border-white/10 bg-slate-900 px-2 py-1.5 text-center font-mono uppercase text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy !== null}
+              className="w-full rounded-xl bg-violet-600 hover:bg-violet-500 py-1.5 font-extrabold text-white cursor-pointer"
+            >
+              Lançar IPO (você fica com 60 ações)
+            </button>
+          </form>
+
+          {companies.length === 0 ? (
+            <p className="text-center text-slate-500 py-5">
+              Nenhuma empresa listada na Bolsa ainda. Seja o primeiro a abrir
+              capital!
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {companies.map((c) => {
+                const myShares =
+                  shareholdings.find(
+                    (s) => s.company_id === c.id && s.player_id === me?.id
+                  )?.shares ?? 0;
+                const qty = tradeQty[c.id] ?? 5;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-2xl border border-white/10 bg-slate-950/75 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-extrabold text-white">
+                          <span className="font-mono text-violet-300 mr-1.5">
+                            {c.ticker}
+                          </span>
+                          {c.name}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Suas ações: <strong className="text-white">{myShares}</strong>{" "}
+                          • Livres: {c.available_shares}/{c.total_shares}
+                        </p>
+                      </div>
+                      <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 font-mono font-extrabold text-emerald-300">
+                        {formatMoney(c.share_price)}
+                      </span>
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={qty}
+                        onChange={(e) =>
+                          setTradeQty((prev) => ({
+                            ...prev,
+                            [c.id]: Number(e.target.value),
+                          }))
+                        }
+                        className="w-16 rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-center font-mono text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleTradeShares(c.id, "buy")}
+                        disabled={busy !== null || c.available_shares < 1}
+                        className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 py-1 font-bold text-white cursor-pointer"
+                      >
+                        Comprar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTradeShares(c.id, "sell")}
+                        disabled={busy !== null || myShares < 1}
+                        className="flex-1 rounded-lg border border-red-500/35 bg-red-500/15 hover:bg-red-500/25 disabled:opacity-40 py-1 font-bold text-red-200 cursor-pointer"
+                      >
+                        Vender
+                      </button>
+                    </div>
                   </div>
                 );
               })}

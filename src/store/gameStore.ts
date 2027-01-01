@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   Auction,
   ChatMessage,
+  Company,
   Contract,
   CourtCase,
   Election,
@@ -13,6 +14,7 @@ import type {
   Property,
   Proposal,
   RollResult,
+  Shareholding,
   TaxLaws,
   Tender,
 } from "@/lib/game/types";
@@ -32,6 +34,8 @@ interface GameState {
   proposals: Proposal[];
   evidence: Evidence[];
   cases: CourtCase[];
+  companies: Company[];
+  shareholdings: Shareholding[];
   currentUserId: string | null;
   selectedTile: number | null;
   lastRoll: RollResult | null;
@@ -53,6 +57,8 @@ interface GameState {
     proposals: Proposal[];
     evidence: Evidence[];
     cases: CourtCase[];
+    companies: Company[];
+    shareholdings: Shareholding[];
     currentUserId: string;
   }) => void;
   setGame: (game: Game) => void;
@@ -67,6 +73,8 @@ interface GameState {
   upsertProposal: (proposal: Proposal) => void;
   upsertEvidence: (ev: Evidence) => void;
   upsertCase: (c: CourtCase) => void;
+  upsertCompany: (c: Company) => void;
+  upsertShareholding: (s: Shareholding) => void;
   pushEvent: (event: GameEvent) => void;
   pushMessage: (message: ChatMessage) => void;
   setSelectedTile: (tileIndex: number | null) => void;
@@ -93,6 +101,8 @@ export const useGameStore = create<GameState>((set) => ({
   proposals: [],
   evidence: [],
   cases: [],
+  companies: [],
+  shareholdings: [],
   currentUserId: null,
   selectedTile: null,
   lastRoll: null,
@@ -114,6 +124,8 @@ export const useGameStore = create<GameState>((set) => ({
     proposals,
     evidence,
     cases,
+    companies,
+    shareholdings,
     currentUserId,
   }) =>
     set({
@@ -131,6 +143,8 @@ export const useGameStore = create<GameState>((set) => ({
       proposals,
       evidence,
       cases,
+      companies,
+      shareholdings,
       currentUserId,
     }),
 
@@ -236,6 +250,26 @@ export const useGameStore = create<GameState>((set) => ({
         cases: exists
           ? state.cases.map((x) => (x.id === c.id ? c : x))
           : [c, ...state.cases],
+      };
+    }),
+
+  upsertCompany: (c) =>
+    set((state) => {
+      const exists = state.companies.some((x) => x.id === c.id);
+      return {
+        companies: exists
+          ? state.companies.map((x) => (x.id === c.id ? c : x))
+          : [c, ...state.companies],
+      };
+    }),
+
+  upsertShareholding: (s) =>
+    set((state) => {
+      const exists = state.shareholdings.some((x) => x.id === s.id);
+      return {
+        shareholdings: exists
+          ? state.shareholdings.map((x) => (x.id === s.id ? s : x))
+          : [...state.shareholdings, s],
       };
     }),
 
