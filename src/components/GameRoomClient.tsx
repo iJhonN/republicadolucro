@@ -183,6 +183,8 @@ export default function GameRoomClient({
   >("guide");
   const [chatInput, setChatInput] = useState("");
   const [chatRecipientId, setChatRecipientId] = useState<string>("");
+  const [chatOpen, setChatOpen] = useState(false);
+  const [lastReadMsgCount, setLastReadMsgCount] = useState(initialMessages.length);
   const [newsHeadline, setNewsHeadline] = useState("");
   const [newsBody, setNewsBody] = useState("");
   const [newsTargetId, setNewsTargetId] = useState("");
@@ -449,6 +451,17 @@ export default function GameRoomClient({
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast, setToast]);
+
+  // Zera contador de não lidas enquanto o balão do chat estiver aberto
+  useEffect(() => {
+    if (chatOpen) {
+      setLastReadMsgCount(messages.length);
+    }
+  }, [chatOpen, messages.length]);
+
+  const unreadMessagesCount = chatOpen
+    ? 0
+    : Math.max(0, messages.length - lastReadMsgCount);
 
   // Busca resumo "Enquanto você estava fora" ao entrar numa sala ativa
   useEffect(() => {
@@ -1183,8 +1196,8 @@ export default function GameRoomClient({
         </div>
       )}
 
-      {/* Conteúdo principal (lado a lado no celular deitado e no desktop ocupando toda a largura!) */}
-      <main className="mx-auto max-w-[1440px] px-2.5 sm:px-4 pt-2 grid gap-3 landscape:grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr] items-start">
+      {/* Conteúdo principal (lado a lado no celular deitado com barra lateral de botões, e no desktop ocupando toda a largura!) */}
+      <main className="mx-auto max-w-[1440px] px-1.5 sm:px-3 lg:px-4 pt-1.5 lg:pt-2 grid gap-2 lg:gap-3 landscape:grid-cols-[auto_1fr_auto] lg:grid-cols-[auto_1fr] items-start">
         {/* Coluna Esquerda: Tabuleiro */}
         <section
           className={
@@ -1390,10 +1403,10 @@ export default function GameRoomClient({
           </div>
         </section>
 
-        {/* Coluna Direita: Painéis laterais (sempre visível no celular deitado e no desktop!) */}
-        <aside className="space-y-2.5 landscape:max-h-[calc(100dvh-60px)] landscape:overflow-y-auto lg:landscape:max-h-none lg:landscape:overflow-visible pr-0.5">
-          {/* Seletor de abas no celular deitado e no desktop */}
-          <div className="hidden landscape:flex lg:flex gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[10px] sm:text-[11px] sticky top-0 z-10 backdrop-blur">
+        {/* Coluna Direita: Painéis laterais (no celular deitado usa 100% da altura porque os botões ficam na barra lateral!) */}
+        <aside className="space-y-2.5 landscape:max-lg:max-h-[calc(100dvh-48px)] landscape:max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible pr-0.5 min-w-0">
+          {/* Seletor de abas horizontal APENAS no desktop (no celular deitado virou barra lateral vertical!) */}
+          <div className="hidden lg:flex gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[11px] sticky top-0 z-10 backdrop-blur">
             <button
               type="button"
               onClick={() => {
@@ -1417,7 +1430,6 @@ export default function GameRoomClient({
                 ["ranking", "Ranking", Trophy],
                 ["properties", "Imóveis", Building2],
                 ["news", "Jornal", Newspaper],
-                ["chat", "Chat", MessageSquare],
               ] as const
             ).map(([id, label, Icon]) => {
               const isSelected = sideTab === id || activeTab === id;
@@ -2198,7 +2210,187 @@ export default function GameRoomClient({
             </div>
           </div>
         </aside>
+
+        {/* Barra lateral vertical de botões no celular deitado (landscape < lg) */}
+        <div className="hidden landscape:flex lg:hidden flex-col gap-1 rounded-2xl border border-white/10 bg-slate-900/90 p-1 max-h-[calc(100dvh-48px)] overflow-y-auto shrink-0">
+          {(
+            [
+              ["guide", "Casa", Lightbulb],
+              ["crime", "Crime", Scale],
+              ["politics", "Política", Vote],
+              ["market", "Mercado", Gavel],
+              ["ranking", "Rank", Trophy],
+              ["properties", "Imóveis", Building2],
+              ["news", "Jornal", Newspaper],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const isSelected = sideTab === id;
+            const badgeCount =
+              id === "market"
+                ? auctions.filter((a) => !a.settled).length +
+                  (me
+                    ? contracts.filter(
+                        (c) => c.status === "pending" && c.party_b === me.id
+                      ).length
+                    : 0)
+                : id === "politics"
+                ? elections.filter((e) => e.status === "open").length +
+                  tenders.filter((t) => t.status === "open").length
+                : id === "crime"
+                ? cases.filter((c) => c.status === "open").length
+                : 0;
+
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setSideTab(id);
+                  setActiveTab(id === "guide" ? "board" : id);
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 min-w-[48px] text-[9px] font-bold transition cursor-pointer ${
+                  isSelected
+                    ? id === "guide"
+                      ? "bg-amber-500 text-slate-950 shadow"
+                      : "bg-emerald-600 text-white shadow"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+                {badgeCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">
+                    {badgeCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </main>
+
+      {/* Balão flutuante de Chat (com bolinha vermelha de mensagens não lidas) */}
+      <button
+        type="button"
+        onClick={() => setChatOpen((v) => !v)}
+        aria-label="Abrir chat da sala"
+        className="fixed bottom-16 right-3 landscape:bottom-3 lg:bottom-5 lg:right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-2xl shadow-emerald-900/60 border border-white/20 transition active:scale-95 cursor-pointer"
+      >
+        {chatOpen ? (
+          <X className="h-5 w-5" />
+        ) : (
+          <MessageSquare className="h-5 w-5" />
+        )}
+        {unreadMessagesCount > 0 && !chatOpen && (
+          <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-black text-white shadow-md ring-2 ring-[#070b14]">
+            {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+          </span>
+        )}
+      </button>
+
+      {/* Gaveta / Popover flutuante do Chat */}
+      {chatOpen && (
+        <div className="fixed inset-x-3 bottom-30 landscape:inset-x-auto landscape:right-4 landscape:bottom-16 lg:right-5 lg:bottom-20 z-40 w-auto landscape:w-[340px] lg:w-[360px] h-[58dvh] landscape:h-[75dvh] lg:h-[460px] rounded-3xl border border-white/15 bg-[#0c1322]/95 backdrop-blur-xl p-3.5 flex flex-col shadow-2xl shadow-black/80">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <h2 className="text-sm font-extrabold flex items-center gap-2 text-white">
+              <MessageSquare className="h-4 w-4 text-emerald-400" />
+              Chat da Sala
+            </h2>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={chatRecipientId}
+                onChange={(e) => setChatRecipientId(e.target.value)}
+                className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 max-w-[140px]"
+              >
+                <option value="">💬 Todos</option>
+                {activePlayers
+                  .filter((p) => p.id !== me?.id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      🔒 {p.display_name}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto py-2.5 space-y-2 pr-1">
+            {messages.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-8">
+                Nenhuma mensagem ainda. Comece as negociações!
+              </p>
+            ) : (
+              messages.map((m) => {
+                const sender = activePlayers.find(
+                  (p) => p.id === m.sender_player_id
+                );
+                const recipient = m.recipient_player_id
+                  ? activePlayers.find((p) => p.id === m.recipient_player_id)
+                  : null;
+                const isMine = sender?.user_id === currentUserId;
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${
+                      isMine ? "items-end" : "items-start"
+                    }`}
+                  >
+                    <span className="text-[10px] text-slate-500 px-1 mb-0.5">
+                      {recipient && "🔒 "}
+                      {sender?.avatar_emoji}{" "}
+                      {sender?.display_name ?? "Jogador"}
+                      {recipient ? ` → ${recipient.display_name}` : ""}
+                    </span>
+                    <div
+                      className={`rounded-2xl px-3 py-1.5 text-xs max-w-[85%] ${
+                        recipient
+                          ? "bg-violet-700/80 border border-violet-400/30 text-white"
+                          : isMine
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-800 text-slate-100"
+                      }`}
+                    >
+                      {m.content}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <form
+            onSubmit={handleSendMessage}
+            className="flex items-center gap-2 pt-2 border-t border-white/10"
+          >
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder={
+                chatRecipientId
+                  ? "Mensagem privada secreta..."
+                  : "Escreva no chat..."
+              }
+              maxLength={500}
+              className="flex-1 rounded-xl border border-white/10 bg-slate-950/90 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!chatInput.trim()}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white cursor-pointer"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Navegação inferior no celular em pé (oculta quando deitado para dar 100% de altura ao tabuleiro) */}
       <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-white/10 bg-[#070b14]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] landscape:hidden lg:hidden">
@@ -2212,7 +2404,6 @@ export default function GameRoomClient({
               ["properties", "Imóveis", Building2],
               ["ranking", "Rank", Trophy],
               ["news", "Jornal", Newspaper],
-              ["chat", "Chat", MessageSquare],
             ] as const
           ).map(([id, label, Icon]) => (
             <button

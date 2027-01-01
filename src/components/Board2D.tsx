@@ -107,7 +107,7 @@ export default function Board2D({
   }
 
   return (
-    <div className="w-full max-w-[min(660px,calc(100dvh-115px))] landscape:w-[min(calc(100dvh-68px),52vw)] lg:landscape:w-full lg:landscape:max-w-[min(660px,calc(100dvh-115px))] mx-auto select-none">
+    <div className="w-full max-w-[min(660px,calc(100dvh-115px))] landscape:max-lg:w-[min(calc(100dvh-48px),56vw)] lg:w-full lg:max-w-[min(660px,calc(100dvh-115px))] mx-auto select-none">
       {/* Moldura luxuosa do tabuleiro */}
       <div className="relative aspect-square w-full rounded-[22px] border border-amber-500/25 bg-gradient-to-br from-slate-900 via-[#0a1020] to-slate-950 p-1.5 sm:p-2 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.85)] ring-1 ring-white/5">
         <div className="grid grid-cols-11 grid-rows-11 gap-0.5 sm:gap-1 h-full w-full">
@@ -204,7 +204,7 @@ export default function Board2D({
           {/* Praça Central do Tabuleiro (grid 9x9 interno) */}
           <div
             style={{ gridRow: "2 / 11", gridColumn: "2 / 11" }}
-            className="relative flex flex-col items-center justify-between overflow-hidden rounded-xl sm:rounded-2xl border border-white/10 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.16),_rgba(10,16,32,0.96)_65%)] p-2 sm:p-5 text-center"
+            className="relative flex flex-col items-center justify-between overflow-hidden rounded-xl sm:rounded-2xl border border-white/10 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.16),_rgba(10,16,32,0.96)_65%)] p-2 lg:p-5 text-center"
           >
             {/* Marca d'água sutil */}
             <div className="pointer-events-none absolute -top-12 right-0 h-32 w-32 rounded-full bg-amber-500/10 blur-3xl" />
@@ -253,8 +253,8 @@ export default function Board2D({
                 </div>
               )}
 
-              {/* Dica contextual (no desktop fica aqui; no celular fica no Guia da Casa logo abaixo do tabuleiro) */}
-              <div className="hidden sm:flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] px-3 py-2 text-left">
+              {/* Dica contextual (apenas em telas altas/desktop; no celular deitado fica no painel lateral para não cortar o botão Rolar Dados!) */}
+              <div className="hidden lg:flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] px-3 py-2 text-left">
                 <Lightbulb className="h-3.5 w-3.5 text-amber-300 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-amber-100/90 leading-snug">
                   {contextualTip}
