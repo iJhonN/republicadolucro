@@ -211,6 +211,9 @@ export default function GameRoomClient({
   const myPlayerIdRef = useRef<string | null>(null);
   const notificationsEnabledRef = useRef(false);
   const playersRef = useRef<Player[]>(initialPlayers);
+  const lastTurnIdRef = useRef<string | null>(
+    initialGame.current_turn_player_id ?? null
+  );
 
   // Restaura preferência de notificações e som
   useEffect(() => {
@@ -382,7 +385,25 @@ export default function GameRoomClient({
             router.push("/lobby");
             return;
           }
-          if (payload.new) setGame(payload.new as Game);
+          if (payload.new) {
+            const updatedGame = payload.new as Game;
+            setGame(updatedGame);
+            const nextTurn = updatedGame.current_turn_player_id ?? null;
+            if (
+              nextTurn &&
+              nextTurn !== lastTurnIdRef.current &&
+              nextTurn === myPlayerIdRef.current &&
+              playersRef.current.length > 1
+            ) {
+              pushLiveAlert(
+                `turn-${Date.now()}`,
+                "🎲 É a sua vez!",
+                "Sua vez de rolar os dados no tabuleiro.",
+                "turn"
+              );
+            }
+            lastTurnIdRef.current = nextTurn;
+          }
         }
       )
       .on(
@@ -1464,6 +1485,7 @@ export default function GameRoomClient({
             lastRoll={lastRoll}
             busyAction={busyAction}
             liveMode={activeGame.live_mode}
+            currentTurnPlayerId={activeGame.current_turn_player_id}
             compactMobileLandscape={mobilePanelOpen}
           />
 

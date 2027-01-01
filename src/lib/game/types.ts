@@ -44,6 +44,7 @@ export interface Game {
   inflation_rate: number;
   winner_player_id?: string | null;
   last_mayor_player_id?: string | null;
+  current_turn_player_id?: string | null;
   last_economy_tick_at?: string;
   created_at: string;
   started_at: string | null;

@@ -22,6 +22,7 @@ interface Board2DProps {
   lastRoll: RollResult | null;
   busyAction: string | null;
   liveMode: boolean;
+  currentTurnPlayerId?: string | null;
   compactMobileLandscape?: boolean;
 }
 
@@ -70,6 +71,7 @@ export default function Board2D({
   lastRoll,
   busyAction,
   liveMode,
+  currentTurnPlayerId,
   compactMobileLandscape = false,
 }: Board2DProps) {
   const propByTile = new Map<number, Property>();
@@ -84,6 +86,12 @@ export default function Board2D({
 
   const currentTile = me ? BOARD_TILES[me.position] : BOARD_TILES[0];
   const currentProp = me ? propByTile.get(me.position) : undefined;
+  const turnPlayer = currentTurnPlayerId
+    ? playerById.get(currentTurnPlayerId)
+    : players[0];
+  const isMyTurn =
+    !currentTurnPlayerId || !me || currentTurnPlayerId === me.id;
+  const orderedPlayers = [...players].sort((a, b) => a.turn_order - b.turn_order);
   const canBuyCurrent =
     Boolean(me) &&
     currentTile.kind === "property" &&
@@ -222,11 +230,35 @@ export default function Board2D({
               <div className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/10 px-2 sm:px-3 py-0.5 text-[9px] sm:text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.18em] text-amber-300 font-extrabold">
                 🏛️ República do Lucro
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-300 font-medium truncate max-w-full px-1">
-                {me
-                  ? `${currentTile.emoji} ${currentTile.name}`
-                  : "Acompanhe a cidade em tempo real"}
-              </p>
+              {turnPlayer && (
+                <div
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-[11px] font-extrabold border ${
+                    isMyTurn
+                      ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                      : "border-white/10 bg-slate-900/90 text-slate-300"
+                  }`}
+                >
+                  {isMyTurn
+                    ? "🎲 SUA VEZ DE ROLAR!"
+                    : `⏳ Vez de ${turnPlayer.avatar_emoji} ${turnPlayer.display_name}`}
+                </div>
+              )}
+              {orderedPlayers.length > 1 && (
+                <div className="hidden sm:flex items-center justify-center flex-wrap gap-1 text-[9px] text-slate-400">
+                  {orderedPlayers.map((pl, idx) => (
+                    <span
+                      key={pl.id}
+                      className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 ${
+                        pl.id === turnPlayer?.id
+                          ? "bg-emerald-500/20 text-emerald-200 font-bold ring-1 ring-emerald-400/40"
+                          : "bg-slate-900/70"
+                      }`}
+                    >
+                      {idx + 1}º {pl.avatar_emoji}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Resultado da última rolagem ou Boas-vindas */}
@@ -296,6 +328,7 @@ export default function Board2D({
                   onClick={onRoll}
                   disabled={
                     busyAction !== null ||
+                    !isMyTurn ||
                     (!liveMode && (me?.rolls_available ?? 0) <= 0)
                   }
                   className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-40 py-2 sm:py-3 px-3 text-[11px] sm:text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 border-b-2 border-emerald-800 transition cursor-pointer"
@@ -305,9 +338,13 @@ export default function Board2D({
                   ) : (
                     <Dices className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   )}
-                  {liveMode
-                    ? "Rolar Dados"
-                    : `Rolar (${me?.rolls_available ?? 0}/5)`}
+                  <span className="truncate">
+                    {!isMyTurn && turnPlayer
+                      ? `Vez de ${turnPlayer.display_name}`
+                      : liveMode
+                      ? "Rolar Dados"
+                      : `Rolar (${me?.rolls_available ?? 0}/5)`}
+                  </span>
                 </button>
 
                 <button
