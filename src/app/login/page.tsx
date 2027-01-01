@@ -80,25 +80,13 @@ export default function LoginPage() {
           <div className="relative inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/25 to-amber-500/20 border border-amber-400/30 text-amber-300 shadow-xl shadow-emerald-500/15">
             <Landmark className="h-8 w-8" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <h1 className="text-3xl font-black tracking-tight bg-gradient-to-r from-white via-emerald-100 to-amber-200 bg-clip-text text-transparent">
               República do Lucro
             </h1>
-            <p className="text-sm text-slate-400">
-              Economia, política e trapaça para grupos de 2 a 5 amigos.
+            <p className="text-xs font-medium text-slate-400">
+              Até 5 Pessoas
             </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-slate-300">
-            <span className="rounded-full border border-white/10 bg-slate-900/80 px-2.5 py-0.5">
-              🗺️ 40 casas • 5 bairros
-            </span>
-            <span className="rounded-full border border-white/10 bg-slate-900/80 px-2.5 py-0.5">
-              🏆 Vença por Legado
-            </span>
-            <span className="rounded-full border border-white/10 bg-slate-900/80 px-2.5 py-0.5">
-              ⚡ Casual ou Ao Vivo
-            </span>
           </div>
         </div>
 
