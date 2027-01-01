@@ -472,6 +472,35 @@ export default function GameRoomClient({
           if (payload.new) {
             const ev = payload.new as GameEvent;
             pushEvent(ev);
+
+            // Atualiza instantaneamente de quem é a vez usando metadata do evento (redundância ao Realtime de games!)
+            const nextTurnFromEv =
+              typeof ev.metadata?.next_turn_player_id === "string"
+                ? ev.metadata.next_turn_player_id
+                : null;
+            if (nextTurnFromEv) {
+              const currentGame = useGameStore.getState().game;
+              if (currentGame && currentGame.current_turn_player_id !== nextTurnFromEv) {
+                setGame({
+                  ...currentGame,
+                  current_turn_player_id: nextTurnFromEv,
+                });
+              }
+              if (
+                nextTurnFromEv !== lastTurnIdRef.current &&
+                nextTurnFromEv === myPlayerIdRef.current &&
+                playersRef.current.length > 1
+              ) {
+                pushLiveAlert(
+                  `turn-${ev.id}`,
+                  "🎲 É a sua vez!",
+                  "Sua vez de rolar os dados no tabuleiro.",
+                  "turn"
+                );
+              }
+              lastTurnIdRef.current = nextTurnFromEv;
+            }
+
             if (
               !ev.actor_player_id ||
               ev.actor_player_id !== myPlayerIdRef.current
@@ -651,6 +680,62 @@ export default function GameRoomClient({
     pushMessage,
   ]);
 
+  // Sincronização de segurança quando o celular volta do segundo plano ou a cada 8s se estiver esperando a vez
+  useEffect(() => {
+    const supabase = createClient();
+    async function syncTurnAndPlayers() {
+      const [gRes, pRes] = await Promise.all([
+        supabase
+          .from("games")
+          .select("*")
+          .eq("id", initialGame.id)
+          .maybeSingle(),
+        supabase
+          .from("players")
+          .select("*")
+          .eq("game_id", initialGame.id)
+          .order("turn_order", { ascending: true }),
+      ]);
+      if (gRes.data) {
+        const fresh = gRes.data as Game;
+        setGame(fresh);
+        const nextTurn = fresh.current_turn_player_id ?? null;
+        if (
+          nextTurn &&
+          nextTurn !== lastTurnIdRef.current &&
+          nextTurn === myPlayerIdRef.current &&
+          playersRef.current.length > 1
+        ) {
+          pushLiveAlert(
+            `turn-sync-${Date.now()}`,
+            "🎲 É a sua vez!",
+            "Sua vez de rolar os dados no tabuleiro.",
+            "turn"
+          );
+        }
+        lastTurnIdRef.current = nextTurn;
+      }
+      if (pRes.data) {
+        for (const pl of pRes.data as Player[]) {
+          upsertPlayer(pl);
+        }
+      }
+    }
+
+    function onVisibility() {
+      if (document.visibilityState === "visible") {
+        syncTurnAndPlayers();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = setInterval(syncTurnAndPlayers, 8000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(interval);
+    };
+  }, [initialGame.id, setGame, upsertPlayer]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 4000);
@@ -786,6 +871,13 @@ export default function GameRoomClient({
       const result = data as RollResult;
       setLastRoll(result);
       setSelectedTile(result.new_position);
+      if (result.next_turn_player_id) {
+        setGame({
+          ...activeGame,
+          current_turn_player_id: result.next_turn_player_id,
+        });
+        lastTurnIdRef.current = result.next_turn_player_id;
+      }
       playSound("dice");
       if (result.rent_paid > 0 || result.tile_kind === "tax") {
         setTimeout(() => playSound("pay"), 320);

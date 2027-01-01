@@ -119,6 +119,7 @@ export interface RollResult {
   can_buy: boolean;
   buy_price: number;
   rent_paid: number;
+  next_turn_player_id?: string | null;
   message: string;
 }
 
