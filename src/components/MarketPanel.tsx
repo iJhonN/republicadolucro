@@ -260,17 +260,24 @@ export default function MarketPanel({
     }
   }
 
+  function getEffectiveBidAmount(auction: Auction): number {
+    const raw = bidInputs[auction.id];
+    if (raw && Number(raw) > 0) return Number(raw);
+    if (auction.kind === "sealed") {
+      return Math.max(100, auction.starting_price || 100);
+    }
+    return Math.max(
+      auction.starting_price || 100,
+      auction.current_bid > 0 ? auction.current_bid + 200 : auction.starting_price || 200
+    );
+  }
+
   async function handleBid(auction: Auction) {
     setBusy(`bid-${auction.id}`);
     try {
       const supabase = createClient();
-      const rawAmount = bidInputs[auction.id];
       const amount =
-        auction.kind === "dutch"
-          ? null
-          : rawAmount
-          ? Number(rawAmount)
-          : auction.current_bid + 200;
+        auction.kind === "dutch" ? null : getEffectiveBidAmount(auction);
 
       const { error } = await supabase.rpc("place_bid", {
         p_auction: auction.id,
@@ -877,13 +884,13 @@ export default function MarketPanel({
                           type="button"
                           onClick={() => handleBid(a)}
                           disabled={busy !== null}
-                          className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-1.5 font-extrabold text-white cursor-pointer"
+                          className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-1.5 px-2 font-extrabold text-white cursor-pointer"
                         >
                           {a.kind === "dutch"
                             ? `Arrematar (${formatMoney(dutchPrice)})`
                             : a.kind === "sealed"
-                            ? "Enviar Lance Secreto"
-                            : "Dar Lance"}
+                            ? `Enviar Lance Secreto (${formatMoney(getEffectiveBidAmount(a))})`
+                            : `Dar Lance (${formatMoney(getEffectiveBidAmount(a))})`}
                         </button>
                       </div>
                     )}
