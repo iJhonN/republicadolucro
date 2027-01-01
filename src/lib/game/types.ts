@@ -46,6 +46,7 @@ export interface Game {
   winner_player_id?: string | null;
   last_mayor_player_id?: string | null;
   current_turn_player_id?: string | null;
+  awaiting_turn_action?: boolean;
   last_economy_tick_at?: string;
   created_at: string;
   started_at: string | null;
@@ -121,6 +122,7 @@ export interface RollResult {
   buy_price: number;
   rent_paid: number;
   next_turn_player_id?: string | null;
+  awaiting_turn_action?: boolean;
   message: string;
 }
 

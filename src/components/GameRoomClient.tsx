@@ -473,22 +473,40 @@ export default function GameRoomClient({
             const ev = payload.new as GameEvent;
             pushEvent(ev);
 
-            // Atualiza instantaneamente de quem é a vez usando metadata do evento (redundância ao Realtime de games!)
+            // Atualiza instantaneamente de quem é a vez e se está aguardando decisão usando metadata do evento
             const nextTurnFromEv =
               typeof ev.metadata?.next_turn_player_id === "string"
                 ? ev.metadata.next_turn_player_id
                 : null;
-            if (nextTurnFromEv) {
+            const awaitingFromEv =
+              typeof ev.metadata?.awaiting_turn_action === "boolean"
+                ? ev.metadata.awaiting_turn_action
+                : undefined;
+            if (nextTurnFromEv || awaitingFromEv !== undefined) {
               const currentGame = useGameStore.getState().game;
-              if (currentGame && currentGame.current_turn_player_id !== nextTurnFromEv) {
-                setGame({
-                  ...currentGame,
-                  current_turn_player_id: nextTurnFromEv,
-                });
+              if (currentGame) {
+                const updatedTurn =
+                  nextTurnFromEv ?? currentGame.current_turn_player_id;
+                const updatedAwaiting =
+                  awaitingFromEv !== undefined
+                    ? awaitingFromEv
+                    : currentGame.awaiting_turn_action;
+                if (
+                  currentGame.current_turn_player_id !== updatedTurn ||
+                  currentGame.awaiting_turn_action !== updatedAwaiting
+                ) {
+                  setGame({
+                    ...currentGame,
+                    current_turn_player_id: updatedTurn,
+                    awaiting_turn_action: updatedAwaiting,
+                  });
+                }
               }
               if (
+                nextTurnFromEv &&
                 nextTurnFromEv !== lastTurnIdRef.current &&
                 nextTurnFromEv === myPlayerIdRef.current &&
+                !awaitingFromEv &&
                 playersRef.current.length > 1
               ) {
                 pushLiveAlert(
@@ -498,7 +516,9 @@ export default function GameRoomClient({
                   "turn"
                 );
               }
-              lastTurnIdRef.current = nextTurnFromEv;
+              if (nextTurnFromEv) {
+                lastTurnIdRef.current = nextTurnFromEv;
+              }
             }
 
             if (
@@ -871,12 +891,16 @@ export default function GameRoomClient({
       const result = data as RollResult;
       setLastRoll(result);
       setSelectedTile(result.new_position);
-      if (result.next_turn_player_id) {
+      if (result.next_turn_player_id || result.awaiting_turn_action !== undefined) {
         setGame({
           ...activeGame,
-          current_turn_player_id: result.next_turn_player_id,
+          current_turn_player_id:
+            result.next_turn_player_id ?? activeGame.current_turn_player_id,
+          awaiting_turn_action: Boolean(result.awaiting_turn_action),
         });
-        lastTurnIdRef.current = result.next_turn_player_id;
+        if (result.next_turn_player_id) {
+          lastTurnIdRef.current = result.next_turn_player_id;
+        }
       }
       playSound("dice");
       if (result.rent_paid > 0 || result.tile_kind === "tax") {
@@ -904,6 +928,15 @@ export default function GameRoomClient({
       if (error) throw error;
       upsertProperty(data as Property);
       playSound("coin");
+      const { data: freshGame } = await supabase
+        .from("games")
+        .select("*")
+        .eq("id", activeGame.id)
+        .maybeSingle();
+      if (freshGame) {
+        setGame(freshGame as Game);
+        lastTurnIdRef.current = (freshGame as Game).current_turn_player_id ?? null;
+      }
       showToast("success", "Imóvel registrado no seu nome!");
     } catch (err) {
       showToast(
@@ -929,6 +962,15 @@ export default function GameRoomClient({
       if (error) throw error;
       upsertAuction(data as Auction);
       playSound("gavel");
+      const { data: freshGame } = await supabase
+        .from("games")
+        .select("*")
+        .eq("id", activeGame.id)
+        .maybeSingle();
+      if (freshGame) {
+        setGame(freshGame as Game);
+        lastTurnIdRef.current = (freshGame as Game).current_turn_player_id ?? null;
+      }
       setSideTab("market");
       setActiveTab("market");
       setMobilePanelOpen(true);
@@ -937,6 +979,39 @@ export default function GameRoomClient({
       showToast(
         "error",
         err instanceof Error ? err.message : "Erro ao leiloar terreno."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleEndTurn() {
+    setBusyAction("end-turn");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("end_turn", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      const res = data as {
+        next_turn_player_id?: string | null;
+        awaiting_turn_action?: boolean;
+      };
+      setGame({
+        ...activeGame,
+        current_turn_player_id:
+          res.next_turn_player_id ?? activeGame.current_turn_player_id,
+        awaiting_turn_action: false,
+      });
+      if (res.next_turn_player_id) {
+        lastTurnIdRef.current = res.next_turn_player_id;
+      }
+      playSound("notify");
+      showToast("info", "Vez passada para o próximo jogador.");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao passar a vez."
       );
     } finally {
       setBusyAction(null);
@@ -1640,11 +1715,14 @@ export default function GameRoomClient({
             onRoll={handleRollDice}
             onBuyCurrent={handleBuyProperty}
             onAuctionCurrent={handleAuctionCurrentTile}
+            onEndTurn={handleEndTurn}
             onOpenRules={() => setRulesOpen(true)}
             lastRoll={lastRoll}
             busyAction={busyAction}
             liveMode={activeGame.live_mode}
             currentTurnPlayerId={activeGame.current_turn_player_id}
+            awaitingTurnAction={Boolean(activeGame.awaiting_turn_action)}
+            isHost={isHost}
             compactMobileLandscape={mobilePanelOpen}
           />
 

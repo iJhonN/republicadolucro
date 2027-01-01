@@ -8,7 +8,7 @@ import {
   getTileGridPosition,
 } from "@/lib/game/board";
 import type { Player, Property, RollResult } from "@/lib/game/types";
-import { BookOpen, Dices, Gavel, Lightbulb, Loader2, ShoppingBag } from "lucide-react";
+import { BookOpen, Dices, Gavel, Lightbulb, Loader2, ShoppingBag, SkipForward } from "lucide-react";
 
 interface Board2DProps {
   players: Player[];
@@ -19,11 +19,14 @@ interface Board2DProps {
   onRoll: () => void;
   onBuyCurrent: () => void;
   onAuctionCurrent: () => void;
+  onEndTurn?: () => void;
   onOpenRules: () => void;
   lastRoll: RollResult | null;
   busyAction: string | null;
   liveMode: boolean;
   currentTurnPlayerId?: string | null;
+  awaitingTurnAction?: boolean;
+  isHost?: boolean;
   compactMobileLandscape?: boolean;
 }
 
@@ -69,11 +72,14 @@ export default function Board2D({
   onRoll,
   onBuyCurrent,
   onAuctionCurrent,
+  onEndTurn,
   onOpenRules,
   lastRoll,
   busyAction,
   liveMode,
   currentTurnPlayerId,
+  awaitingTurnAction = false,
+  isHost = false,
   compactMobileLandscape = false,
 }: Board2DProps) {
   const propByTile = new Map<number, Property>();
@@ -245,16 +251,36 @@ export default function Board2D({
                 🏛️ República do Lucro
               </div>
               {turnPlayer && (
-                <div
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-[11px] font-extrabold border ${
-                    isMyTurn
-                      ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
-                      : "border-white/10 bg-slate-900/90 text-slate-300"
-                  }`}
-                >
-                  {isMyTurn
-                    ? "🎲 SUA VEZ DE ROLAR!"
-                    : `⏳ Vez de ${turnPlayer.avatar_emoji} ${turnPlayer.display_name}`}
+                <div className="flex items-center justify-center gap-1 flex-wrap">
+                  <div
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-[11px] font-extrabold border ${
+                      isMyTurn && awaitingTurnAction
+                        ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                        : isMyTurn
+                        ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                        : "border-white/10 bg-slate-900/90 text-slate-300"
+                    }`}
+                  >
+                    {isMyTurn && awaitingTurnAction
+                      ? "⚡ SUA DECISÃO: Comprar, Leiloar ou Passar"
+                      : isMyTurn
+                      ? "🎲 SUA VEZ DE ROLAR!"
+                      : awaitingTurnAction
+                      ? `⏳ ${turnPlayer.avatar_emoji} ${turnPlayer.display_name} está decidindo...`
+                      : `⏳ Vez de ${turnPlayer.avatar_emoji} ${turnPlayer.display_name}`}
+                  </div>
+                  {!isMyTurn && isHost && players.length > 1 && onEndTurn && (
+                    <button
+                      type="button"
+                      onClick={onEndTurn}
+                      disabled={busyAction !== null}
+                      title="Anfitrião: pular vez se o jogador estiver ausente"
+                      className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-slate-900/90 hover:bg-slate-800 px-2 py-0.5 text-[9px] sm:text-[10px] font-bold text-slate-300 hover:text-amber-200 transition cursor-pointer"
+                    >
+                      <SkipForward className="h-2.5 w-2.5" />
+                      Pular
+                    </button>
+                  )}
                 </div>
               )}
               {orderedPlayers.length > 1 && (
@@ -318,7 +344,7 @@ export default function Board2D({
 
             {/* Botões de ação principais */}
             <div className="relative z-10 w-full max-w-xs space-y-1.5 sm:space-y-2">
-              {isFreeProperty && (
+              {isFreeProperty && isMyTurn && (
                 <div className="flex gap-1.5">
                   {canBuyCurrent && (
                     <button
@@ -355,29 +381,48 @@ export default function Board2D({
               )}
 
               <div className="flex gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={onRoll}
-                  disabled={
-                    busyAction !== null ||
-                    !isMyTurn ||
-                    (!liveMode && (me?.rolls_available ?? 0) <= 0)
-                  }
-                  className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-40 py-2 sm:py-3 px-3 text-[11px] sm:text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 border-b-2 border-emerald-800 transition cursor-pointer"
-                >
-                  {busyAction === "roll" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Dices className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  )}
-                  <span className="truncate">
-                    {!isMyTurn && turnPlayer
-                      ? `Vez de ${turnPlayer.display_name}`
-                      : liveMode
-                      ? "Rolar Dados"
-                      : `Rolar (${me?.rolls_available ?? 0}/5)`}
-                  </span>
-                </button>
+                {isMyTurn && awaitingTurnAction && onEndTurn ? (
+                  <button
+                    type="button"
+                    onClick={onEndTurn}
+                    disabled={busyAction !== null}
+                    className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-slate-700 to-slate-800 hover:from-slate-600 hover:to-slate-700 active:translate-y-0.5 disabled:opacity-40 py-2 sm:py-3 px-3 text-[11px] sm:text-sm font-extrabold text-white shadow-lg border border-white/15 transition cursor-pointer"
+                  >
+                    {busyAction === "end-turn" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <SkipForward className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    )}
+                    <span className="truncate">Passar a vez</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onRoll}
+                    disabled={
+                      busyAction !== null ||
+                      !isMyTurn ||
+                      awaitingTurnAction ||
+                      (!liveMode && (me?.rolls_available ?? 0) <= 0)
+                    }
+                    className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:translate-y-0.5 disabled:opacity-40 py-2 sm:py-3 px-3 text-[11px] sm:text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 border-b-2 border-emerald-800 transition cursor-pointer"
+                  >
+                    {busyAction === "roll" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Dices className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    )}
+                    <span className="truncate">
+                      {!isMyTurn && turnPlayer
+                        ? awaitingTurnAction
+                          ? `${turnPlayer.display_name} decidindo...`
+                          : `Vez de ${turnPlayer.display_name}`
+                        : liveMode
+                        ? "Rolar Dados"
+                        : `Rolar (${me?.rolls_available ?? 0}/5)`}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
