@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -46,6 +46,8 @@ import CrimeCourtPanel from "@/components/CrimeCourtPanel";
 import WhileAwayModal from "@/components/WhileAwayModal";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   BookOpen,
   Building2,
   Check,
@@ -194,6 +196,112 @@ export default function GameRoomClient({
   const [rulesOpen, setRulesOpen] = useState(false);
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [liveAlerts, setLiveAlerts] = useState<
+    { id: string; title: string; body: string; kind: string }[]
+  >([]);
+  const myPlayerIdRef = useRef<string | null>(null);
+  const notificationsEnabledRef = useRef(false);
+  const playersRef = useRef<Player[]>(initialPlayers);
+
+  // Restaura preferência de notificações do navegador/PWA
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    const saved = window.localStorage.getItem("rl_notifications");
+    if (Notification.permission === "granted" && saved !== "off") {
+      setNotificationsEnabled(true);
+      notificationsEnabledRef.current = true;
+    }
+  }, []);
+
+  function pushLiveAlert(
+    id: string,
+    title: string,
+    body: string,
+    kind: string
+  ) {
+    setLiveAlerts((prev) => {
+      if (prev.some((a) => a.id === id)) return prev;
+      return [{ id, title, body, kind }, ...prev].slice(0, 2);
+    });
+    setTimeout(() => {
+      setLiveAlerts((prev) => prev.filter((a) => a.id !== id));
+    }, 5500);
+
+    // Notificação nativa do celular/navegador (PWA) quando ativada
+    if (
+      notificationsEnabledRef.current &&
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body,
+              icon: "/icon-192.png",
+              badge: "/icon-192.png",
+              tag: id,
+            })
+          )
+          .catch(() => {
+            try {
+              new Notification(title, { body, icon: "/icon-192.png", tag: id });
+            } catch {
+              // Ignora se bloqueado pelo sistema
+            }
+          });
+      } else {
+        try {
+          new Notification(title, { body, icon: "/icon-192.png", tag: id });
+        } catch {
+          // Ignora
+        }
+      }
+    }
+  }
+
+  async function handleToggleNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast(
+        "info",
+        "Alertas dentro do jogo já estão ativos! (Seu navegador não suporta alertas externos)."
+      );
+      return;
+    }
+
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      notificationsEnabledRef.current = false;
+      window.localStorage.setItem("rl_notifications", "off");
+      showToast(
+        "info",
+        "Notificações do sistema silenciadas (alertas no jogo continuam)."
+      );
+      return;
+    }
+
+    const perm =
+      Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+
+    if (perm === "granted") {
+      setNotificationsEnabled(true);
+      notificationsEnabledRef.current = true;
+      window.localStorage.setItem("rl_notifications", "on");
+      showToast(
+        "success",
+        "Notificações ativadas! Você será avisado das ações da sala."
+      );
+    } else {
+      showToast(
+        "error",
+        "Permissão negada no navegador. Os alertas visuais dentro do jogo continuam ativos!"
+      );
+    }
+  }
 
   useEffect(() => {
     setSnapshot({
@@ -289,7 +397,16 @@ export default function GameRoomClient({
           filter: `game_id=eq.${initialGame.id}`,
         },
         (payload) => {
-          if (payload.new) pushEvent(payload.new as GameEvent);
+          if (payload.new) {
+            const ev = payload.new as GameEvent;
+            pushEvent(ev);
+            if (
+              !ev.actor_player_id ||
+              ev.actor_player_id !== myPlayerIdRef.current
+            ) {
+              pushLiveAlert(ev.id, ev.title, ev.body, ev.kind);
+            }
+          }
         }
       )
       .on(
@@ -301,7 +418,22 @@ export default function GameRoomClient({
           filter: `game_id=eq.${initialGame.id}`,
         },
         (payload) => {
-          if (payload.new) pushMessage(payload.new as ChatMessage);
+          if (payload.new) {
+            const msg = payload.new as ChatMessage;
+            pushMessage(msg);
+            if (msg.sender_player_id !== myPlayerIdRef.current) {
+              const sender = playersRef.current.find(
+                (p) => p.id === msg.sender_player_id
+              );
+              const prefix = msg.recipient_player_id ? "🔒 Privado de " : "💬 ";
+              pushLiveAlert(
+                `msg-${msg.id}`,
+                `${prefix}${sender?.display_name ?? "Jogador"}`,
+                msg.content,
+                "chat"
+              );
+            }
+          }
         }
       )
       .on(
@@ -494,6 +626,11 @@ export default function GameRoomClient({
     () => activePlayers.find((p) => p.user_id === currentUserId),
     [activePlayers, currentUserId]
   );
+
+  useEffect(() => {
+    myPlayerIdRef.current = me?.id ?? null;
+    playersRef.current = activePlayers;
+  }, [me?.id, activePlayers]);
   const isHost = activeGame.host_id === currentUserId;
 
   const ranking = useMemo(() => {
@@ -1129,8 +1266,28 @@ export default function GameRoomClient({
             </div>
           )}
 
-          {/* Direita: Instalar App + Regras + Noite de Jogo */}
+          {/* Direita: Notificações + Instalar App + Regras + Noite de Jogo */}
           <div className="order-2 md:order-3 landscape:order-3 flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleNotifications}
+              title={
+                notificationsEnabled
+                  ? "Notificações ativadas (clique para silenciar)"
+                  : "Ativar notificações de ações dos jogadores"
+              }
+              className={`inline-flex items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
+                notificationsEnabled
+                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-white/10 bg-slate-900 text-slate-400 hover:text-white"
+              }`}
+            >
+              {notificationsEnabled ? (
+                <Bell className="h-3.5 w-3.5" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5" />
+              )}
+            </button>
             <PwaInstallPrompt />
             <button
               type="button"
@@ -1180,6 +1337,39 @@ export default function GameRoomClient({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Notificações ao vivo de ações de outros jogadores */}
+      {liveAlerts.length > 0 && (
+        <div
+          style={{ right: "max(0.75rem, env(safe-area-inset-right))" }}
+          className="fixed top-[calc(3.5rem+env(safe-area-inset-top))] z-50 w-[min(320px,calc(100vw-1.5rem))] space-y-2 pointer-events-none"
+        >
+          {liveAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              className="pointer-events-auto rounded-2xl border border-emerald-400/35 bg-[#0d1629]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl shadow-black/70 flex items-start justify-between gap-2"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-extrabold text-emerald-300 truncate">
+                  🔔 {alert.title}
+                </p>
+                <p className="text-[11px] text-slate-200 leading-snug line-clamp-2">
+                  {alert.body}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setLiveAlerts((prev) => prev.filter((a) => a.id !== alert.id))
+                }
+                className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
