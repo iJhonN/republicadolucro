@@ -137,6 +137,7 @@ export interface Auction {
   duration_seconds: number;
   ends_at: string;
   settled: boolean;
+  close_votes?: string[];
   created_at: string;
 }
 

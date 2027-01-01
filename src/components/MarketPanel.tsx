@@ -293,6 +293,40 @@ export default function MarketPanel({
     }
   }
 
+  async function handleVoteCloseAuction(auction: Auction) {
+    setBusy(`vote-close-${auction.id}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("vote_close_auction", {
+        p_auction: auction.id,
+      });
+      if (error) throw error;
+      const res = data as {
+        settled?: boolean;
+        winner?: string | null;
+        votes?: number;
+        needed?: number;
+      };
+      if (res.settled) {
+        onToast(
+          "success",
+          res.winner
+            ? `Leilão encerrado! Arrematado por ${res.winner}.`
+            : "Leilão encerrado sem lances — imóvel voltou para o jogo!"
+        );
+      } else {
+        onToast(
+          "info",
+          `Voto registrado para encerrar (${res.votes}/${res.needed}).`
+        );
+      }
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "Erro ao votar.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function handleSettleAuction(auction: Auction, forceEarly: boolean) {
     setBusy(`settle-${auction.id}`);
     try {
@@ -763,9 +797,10 @@ export default function MarketPanel({
                 const tile = BOARD_TILES[a.tile_index];
                 const { diff, label } = formatCountdown(a.ends_at);
                 const dutchPrice = a.kind === "dutch" ? computeDutchPrice(a) : 0;
-                const canForceClose =
-                  isHost || (me && a.seller_id === me.id);
                 const isSeller = Boolean(me && a.seller_id === me.id);
+                const votesList = a.close_votes ?? [];
+                const alreadyVotedClose = Boolean(me && votesList.includes(me.id));
+                const neededVotes = Math.floor(players.length / 2) + 1;
 
                 return (
                   <div
@@ -852,16 +887,29 @@ export default function MarketPanel({
                       </div>
                     )}
 
-                    {(diff === 0 || canForceClose) && (
+                    {diff === 0 ? (
                       <button
                         type="button"
-                        onClick={() => handleSettleAuction(a, diff > 0)}
+                        onClick={() => handleSettleAuction(a, false)}
                         disabled={busy !== null}
                         className="w-full rounded-xl border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 py-1.5 font-bold text-amber-200 cursor-pointer"
                       >
-                        {diff === 0
-                          ? "Finalizar e Entregar Imóvel"
-                          : "Encerrar Leilão Agora"}
+                        Finalizar Leilão
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleVoteCloseAuction(a)}
+                        disabled={busy !== null || alreadyVotedClose}
+                        className={`w-full rounded-xl border py-1.5 font-bold transition cursor-pointer ${
+                          alreadyVotedClose
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 opacity-80"
+                            : "border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200"
+                        }`}
+                      >
+                        {alreadyVotedClose
+                          ? `✓ Você votou p/ encerrar (${votesList.length}/${neededVotes})`
+                          : `🗳️ Votar p/ encerrar (${votesList.length}/${neededVotes})`}
                       </button>
                     )}
                   </div>
