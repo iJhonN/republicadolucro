@@ -88,7 +88,7 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 
 - [x] **Fase 1 — Base:** login, salas privadas com código de convite e Realtime.
 - [x] **Fase 2 — Jogo mínimo:** tabuleiro 2D de 40 casas, dado no servidor, compra, evolução, conservação, aluguel, ranking de Legado, Jornal, Chat e PWA.
-- [ ] **Fase 3 — Mercado:** leilões (Inglês, Holandês, Lance Fechado), empréstimos, hipoteca e contratos entre jogadores.
+- [x] **Fase 3 — Mercado:** leilões (Inglês, Holandês, Lance Fechado), empréstimos bancários (8%), hipoteca e contratos entre jogadores (formais e "de boca").
 - [ ] **Fase 4 — Tempo longo:** cron diário, inflação dinâmica e encerramento automático de temporada.
 - [ ] **Fase 5 — Política:** eleições para Prefeito, Juiz e Fiscal-Delegado, Cofre Público e licitações de obras.
 - [ ] **Fase 6 — Crime:** corrupção, dinheiro sujo, lavagem, pistas ocultas, investigações, Tribunal e Cadeia.

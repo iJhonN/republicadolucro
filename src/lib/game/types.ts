@@ -113,3 +113,43 @@ export interface RollResult {
   rent_paid: number;
   message: string;
 }
+
+export interface Auction {
+  id: string;
+  game_id: string;
+  tile_index: number;
+  kind: "english" | "dutch" | "sealed" | "judicial";
+  seller_id: string | null;
+  starting_price: number;
+  min_price: number;
+  current_bid: number;
+  leader_id: string | null;
+  duration_seconds: number;
+  ends_at: string;
+  settled: boolean;
+  created_at: string;
+}
+
+export interface Loan {
+  id: string;
+  game_id: string;
+  borrower_player_id: string;
+  lender_player_id: string | null;
+  principal: number;
+  remaining: number;
+  interest_rate: number;
+  due_at: string;
+  created_at: string;
+}
+
+export interface Contract {
+  id: string;
+  game_id: string;
+  party_a: string;
+  party_b: string;
+  kind: "property_sale" | "rent_waiver" | "friend_loan";
+  is_formal: boolean;
+  terms: Record<string, unknown>;
+  status: "pending" | "active" | "completed" | "broken";
+  created_at: string;
+}

@@ -17,9 +17,12 @@ import {
   getUpgradeCost,
 } from "@/lib/game/board";
 import type {
+  Auction,
   ChatMessage,
+  Contract,
   Game,
   GameEvent,
+  Loan,
   Player,
   Property,
   RollResult,
@@ -27,6 +30,7 @@ import type {
 import Board2D from "@/components/Board2D";
 import RulesModal from "@/components/RulesModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
+import MarketPanel from "@/components/MarketPanel";
 import {
   ArrowLeft,
   BookOpen,
@@ -35,6 +39,7 @@ import {
   Coins,
   Copy,
   Crown,
+  Gavel,
   Hammer,
   Landmark,
   Lightbulb,
@@ -58,10 +63,13 @@ interface GameRoomClientProps {
   initialProperties: Property[];
   initialEvents: GameEvent[];
   initialMessages: ChatMessage[];
+  initialAuctions: Auction[];
+  initialLoans: Loan[];
+  initialContracts: Contract[];
   currentUserId: string;
 }
 
-type TabId = "board" | "properties" | "ranking" | "news" | "chat";
+type TabId = "board" | "market" | "properties" | "ranking" | "news" | "chat";
 
 export default function GameRoomClient({
   initialGame,
@@ -69,6 +77,9 @@ export default function GameRoomClient({
   initialProperties,
   initialEvents,
   initialMessages,
+  initialAuctions,
+  initialLoans,
+  initialContracts,
   currentUserId,
 }: GameRoomClientProps) {
   const {
@@ -77,6 +88,9 @@ export default function GameRoomClient({
     properties,
     events,
     messages,
+    auctions,
+    loans,
+    contracts,
     selectedTile,
     lastRoll,
     busyAction,
@@ -85,6 +99,9 @@ export default function GameRoomClient({
     setGame,
     upsertPlayer,
     upsertProperty,
+    upsertAuction,
+    upsertLoan,
+    upsertContract,
     pushEvent,
     pushMessage,
     setSelectedTile,
@@ -94,7 +111,9 @@ export default function GameRoomClient({
   } = useGameStore();
 
   const [activeTab, setActiveTab] = useState<TabId>("board");
-  const [sideTab, setSideTab] = useState<"guide" | "ranking" | "properties" | "news" | "chat">("guide");
+  const [sideTab, setSideTab] = useState<
+    "guide" | "market" | "ranking" | "properties" | "news" | "chat"
+  >("guide");
   const [chatInput, setChatInput] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -107,6 +126,9 @@ export default function GameRoomClient({
       properties: initialProperties,
       events: initialEvents,
       messages: initialMessages,
+      auctions: initialAuctions,
+      loans: initialLoans,
+      contracts: initialContracts,
       currentUserId,
     });
   }, [
@@ -115,6 +137,9 @@ export default function GameRoomClient({
     initialProperties,
     initialEvents,
     initialMessages,
+    initialAuctions,
+    initialLoans,
+    initialContracts,
     currentUserId,
     setSnapshot,
   ]);
@@ -183,6 +208,42 @@ export default function GameRoomClient({
           if (payload.new) pushMessage(payload.new as ChatMessage);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "auctions",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertAuction(payload.new as Auction);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "loans",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertLoan(payload.new as Loan);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "contracts",
+          filter: `game_id=eq.${initialGame.id}`,
+        },
+        (payload) => {
+          if (payload.new) upsertContract(payload.new as Contract);
+        }
+      )
       .subscribe();
 
     return () => {
@@ -193,6 +254,9 @@ export default function GameRoomClient({
     setGame,
     upsertPlayer,
     upsertProperty,
+    upsertAuction,
+    upsertLoan,
+    upsertContract,
     pushEvent,
     pushMessage,
   ]);
@@ -891,34 +955,41 @@ export default function GameRoomClient({
         {/* Coluna Direita: Painéis laterais (sempre visível no celular deitado e no desktop!) */}
         <aside className="space-y-2.5 landscape:max-h-[calc(100dvh-60px)] landscape:overflow-y-auto lg:landscape:max-h-none lg:landscape:overflow-visible pr-0.5">
           {/* Seletor de abas no celular deitado e no desktop */}
-          <div className="hidden landscape:grid lg:grid grid-cols-5 lg:grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[11px] sticky top-0 z-10 backdrop-blur">
+          <div className="hidden landscape:grid lg:grid grid-cols-6 lg:grid-cols-5 gap-1 rounded-xl border border-white/10 bg-slate-900/85 p-1 text-[10px] sm:text-[11px] sticky top-0 z-10 backdrop-blur">
             <button
               type="button"
               onClick={() => {
                 setSideTab("guide");
                 setActiveTab("board");
               }}
-              className={`flex lg:hidden items-center justify-center gap-1 rounded-lg py-1.5 font-bold transition cursor-pointer ${
+              className={`flex lg:hidden items-center justify-center gap-0.5 rounded-lg py-1.5 font-bold transition cursor-pointer ${
                 sideTab === "guide"
                   ? "bg-amber-500 text-slate-950 shadow"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Lightbulb className="h-3.5 w-3.5" />
+              <Lightbulb className="h-3 w-3" />
               <span>Guia</span>
             </button>
             {(
               [
+                ["market", "Mercado", Gavel],
                 ["ranking", "Ranking", Trophy],
                 ["properties", "Imóveis", Building2],
                 ["news", "Jornal", Newspaper],
                 ["chat", "Chat", MessageSquare],
               ] as const
             ).map(([id, label, Icon]) => {
-              const isSelected =
-                sideTab === id ||
-                (activeTab === id) ||
-                (sideTab === "guide" && id === "ranking" && false);
+              const isSelected = sideTab === id || activeTab === id;
+              const badgeCount =
+                id === "market"
+                  ? auctions.filter((a) => !a.settled).length +
+                    (me
+                      ? contracts.filter(
+                          (c) => c.status === "pending" && c.party_b === me.id
+                        ).length
+                      : 0)
+                  : 0;
               return (
                 <button
                   key={id}
@@ -927,17 +998,47 @@ export default function GameRoomClient({
                     setSideTab(id);
                     setActiveTab(id);
                   }}
-                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 font-bold transition cursor-pointer ${
+                  className={`relative flex items-center justify-center gap-0.5 rounded-lg py-1.5 font-bold transition cursor-pointer ${
                     isSelected
                       ? "bg-emerald-600 text-white shadow"
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3 w-3 shrink-0" />
                   <span className="truncate">{label}</span>
+                  {badgeCount > 0 && (
+                    <span className="ml-0.5 rounded-full bg-amber-400 px-1 text-[9px] font-black text-slate-950">
+                      {badgeCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
+          </div>
+
+          {/* MERCADO (Banco, Hipoteca, Leilões e Contratos) */}
+          <div
+            className={
+              activeTab === "market" || sideTab === "market"
+                ? "block"
+                : "hidden"
+            }
+          >
+            <MarketPanel
+              game={activeGame}
+              me={me}
+              players={activePlayers}
+              properties={activeProperties}
+              auctions={auctions}
+              loans={loans}
+              contracts={contracts}
+              isHost={isHost}
+              onToast={showToast}
+              onPropertyUpdated={upsertProperty}
+              onAuctionUpdated={upsertAuction}
+              onLoanUpdated={upsertLoan}
+              onContractUpdated={upsertContract}
+            />
           </div>
 
           {/* GUIA DA CASA LATERAL (exclusivo para celular deitado, para não precisar rolar a página!) */}
@@ -1317,10 +1418,11 @@ export default function GameRoomClient({
 
       {/* Navegação inferior no celular em pé (oculta quando deitado para dar 100% de altura ao tabuleiro) */}
       <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-white/10 bg-[#070b14]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] landscape:hidden lg:hidden">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {(
             [
               ["board", "Tabuleiro", MapPin],
+              ["market", "Mercado", Gavel],
               ["properties", "Imóveis", Building2],
               ["ranking", "Ranking", Trophy],
               ["news", "Jornal", Newspaper],
@@ -1330,7 +1432,10 @@ export default function GameRoomClient({
             <button
               key={id}
               type="button"
-              onClick={() => setActiveTab(id)}
+              onClick={() => {
+                setActiveTab(id);
+                if (id !== "board") setSideTab(id);
+              }}
               className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-semibold transition cursor-pointer ${
                 activeTab === id ? "text-emerald-400" : "text-slate-500"
               }`}
