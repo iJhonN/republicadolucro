@@ -17,6 +17,11 @@ import {
   getTileGuide,
   getUpgradeCost,
 } from "@/lib/game/board";
+import {
+  getSavedSoundEnabled,
+  playSound,
+  setSoundEnabled,
+} from "@/lib/game/sound";
 import type {
   Auction,
   ChatMessage,
@@ -72,6 +77,8 @@ import {
   TrendingUp,
   Trophy,
   UserCheck,
+  Volume2,
+  VolumeX,
   Vote,
   Wrench,
   X,
@@ -197,6 +204,7 @@ export default function GameRoomClient({
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const [liveAlerts, setLiveAlerts] = useState<
     { id: string; title: string; body: string; kind: string }[]
   >([]);
@@ -204,8 +212,9 @@ export default function GameRoomClient({
   const notificationsEnabledRef = useRef(false);
   const playersRef = useRef<Player[]>(initialPlayers);
 
-  // Restaura preferência de notificações do navegador/PWA
+  // Restaura preferência de notificações e som
   useEffect(() => {
+    setSoundOn(getSavedSoundEnabled());
     if (typeof window === "undefined" || !("Notification" in window)) return;
     const saved = window.localStorage.getItem("rl_notifications");
     if (Notification.permission === "granted" && saved !== "off") {
@@ -213,6 +222,13 @@ export default function GameRoomClient({
       notificationsEnabledRef.current = true;
     }
   }, []);
+
+  function handleToggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) playSound("notify");
+  }
 
   function pushLiveAlert(
     id: string,
@@ -224,6 +240,11 @@ export default function GameRoomClient({
       if (prev.some((a) => a.id === id)) return prev;
       return [{ id, title, body, kind }, ...prev].slice(0, 2);
     });
+    playSound(
+      kind === "auction" || kind === "court" || kind === "city_event"
+        ? "gavel"
+        : "notify"
+    );
     setTimeout(() => {
       setLiveAlerts((prev) => prev.filter((a) => a.id !== id));
     }, 5500);
@@ -714,6 +735,12 @@ export default function GameRoomClient({
       const result = data as RollResult;
       setLastRoll(result);
       setSelectedTile(result.new_position);
+      playSound("dice");
+      if (result.rent_paid > 0 || result.tile_kind === "tax") {
+        setTimeout(() => playSound("pay"), 320);
+      } else if (result.passed_start) {
+        setTimeout(() => playSound("coin"), 320);
+      }
     } catch (err) {
       showToast(
         "error",
@@ -733,6 +760,7 @@ export default function GameRoomClient({
       });
       if (error) throw error;
       upsertProperty(data as Property);
+      playSound("coin");
       showToast("success", "Imóvel registrado no seu nome!");
     } catch (err) {
       showToast(
@@ -754,6 +782,7 @@ export default function GameRoomClient({
       });
       if (error) throw error;
       upsertProperty(data as Property);
+      playSound("coin");
       showToast("success", "Construção concluída!");
     } catch (err) {
       showToast(
@@ -1266,8 +1295,24 @@ export default function GameRoomClient({
             </div>
           )}
 
-          {/* Direita: Notificações + Instalar App + Regras + Noite de Jogo */}
+          {/* Direita: Som + Notificações + Instalar App + Regras + Noite de Jogo */}
           <div className="order-2 md:order-3 landscape:order-3 flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              title={soundOn ? "Som ligado (clique para silenciar)" : "Som desligado (clique para ativar)"}
+              className={`inline-flex items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
+                soundOn
+                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-white/10 bg-slate-900 text-slate-400 hover:text-white"
+              }`}
+            >
+              {soundOn ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </button>
             <button
               type="button"
               onClick={handleToggleNotifications}
