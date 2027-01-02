@@ -210,6 +210,12 @@ export default function GameRoomClient({
   const [myFriends, setMyFriends] = useState<FriendItem[]>([]);
   const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>([]);
   const [offerPriceInput, setOfferPriceInput] = useState<string>("");
+  const [npcCounter, setNpcCounter] = useState<{
+    tileIndex: number;
+    tileName: string;
+    ownerName: string;
+    counterPrice: number;
+  } | null>(null);
   const [activeStatInfo, setActiveStatInfo] = useState<
     "treasury" | "balance" | "dirty" | "reputation" | "influence" | "legacy" | null
   >(null);
@@ -1356,8 +1362,12 @@ export default function GameRoomClient({
     }
   }
 
-  async function handleMakePropertyOffer(tileIndex: number, suggestedPrice: number) {
-    const raw = Number(offerPriceInput);
+  async function handleMakePropertyOffer(
+    tileIndex: number,
+    suggestedPrice: number,
+    overridePrice?: number
+  ) {
+    const raw = overridePrice ?? Number(offerPriceInput);
     const amount = raw > 0 ? raw : suggestedPrice;
     setBusyAction(`offer-${tileIndex}`);
     try {
@@ -1371,10 +1381,14 @@ export default function GameRoomClient({
       const res = data as {
         instant?: boolean;
         accepted?: boolean;
+        counter_price?: number;
+        owner_name?: string;
+        tile_name?: string;
         message?: string;
       };
       setOfferPriceInput("");
       if (res.accepted) {
+        setNpcCounter(null);
         playSound("coin");
         const [pRes, prRes] = await Promise.all([
           supabase
@@ -1396,6 +1410,14 @@ export default function GameRoomClient({
         showToast("success", res.message ?? "Oferta aceita! Imóvel agora é seu.");
       } else {
         playSound("notify");
+        if (res.counter_price && res.owner_name) {
+          setNpcCounter({
+            tileIndex,
+            tileName: res.tile_name ?? BOARD_TILES[tileIndex]?.name ?? "Imóvel",
+            ownerName: res.owner_name,
+            counterPrice: res.counter_price,
+          });
+        }
         showToast(
           res.instant ? "info" : "success",
           res.message ?? "Oferta processada!"
@@ -2528,35 +2550,71 @@ export default function GameRoomClient({
                     )}
 
                     {me && inspectedProp.owner_id !== me.id && !inspectedProp.is_mortgaged && (
-                      <div className="w-full pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
-                        <input
-                          type="number"
-                          min={100}
-                          step={100}
-                          value={offerPriceInput}
-                          onChange={(e) => setOfferPriceInput(e.target.value)}
-                          placeholder={`Oferta (ex: ${Math.round(
-                            inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
-                          )})`}
-                          className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleMakePropertyOffer(
-                              inspectedTile.index,
-                              Math.round(
-                                inspectedTile.price *
-                                  (1 + inspectedProp.level * 0.55) *
-                                  1.25
+                      <div className="w-full pt-2 border-t border-white/10 space-y-2">
+                        {npcCounter && npcCounter.tileIndex === inspectedTile.index && (
+                          <div className="rounded-xl border border-violet-400/40 bg-violet-500/15 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <p className="text-violet-100">
+                              🤖 <strong>{npcCounter.ownerName}</strong> contra-propôs{" "}
+                              <strong className="text-amber-300">
+                                {formatMoney(npcCounter.counterPrice)}
+                              </strong>{" "}
+                              para fechar acordo!
+                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMakePropertyOffer(
+                                    npcCounter.tileIndex,
+                                    npcCounter.counterPrice,
+                                    npcCounter.counterPrice
+                                  )
+                                }
+                                disabled={busyAction !== null}
+                                className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-extrabold text-white cursor-pointer"
+                              >
+                                🤝 Aceitar ({formatMoney(npcCounter.counterPrice)})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setNpcCounter(null)}
+                                className="rounded-lg border border-white/15 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                              >
+                                Recusar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={100}
+                            step={100}
+                            value={offerPriceInput}
+                            onChange={(e) => setOfferPriceInput(e.target.value)}
+                            placeholder={`Oferta (ex: ${Math.round(
+                              inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
+                            )})`}
+                            className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleMakePropertyOffer(
+                                inspectedTile.index,
+                                Math.round(
+                                  inspectedTile.price *
+                                    (1 + inspectedProp.level * 0.55) *
+                                    1.25
+                                )
                               )
-                            )
-                          }
-                          disabled={busyAction !== null}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
-                        >
-                          💰 Fazer Oferta
-                        </button>
+                            }
+                            disabled={busyAction !== null}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
+                          >
+                            💰 Fazer Oferta
+                          </button>
+                        </div>
                       </div>
                     )}
                   </>
@@ -2916,35 +2974,71 @@ export default function GameRoomClient({
                       )}
 
                       {me && inspectedProp.owner_id !== me.id && !inspectedProp.is_mortgaged && (
-                        <div className="w-full pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
-                          <input
-                            type="number"
-                            min={100}
-                            step={100}
-                            value={offerPriceInput}
-                            onChange={(e) => setOfferPriceInput(e.target.value)}
-                            placeholder={`Oferta (ex: ${Math.round(
-                              inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
-                            )})`}
-                            className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleMakePropertyOffer(
-                                inspectedTile.index,
-                                Math.round(
-                                  inspectedTile.price *
-                                    (1 + inspectedProp.level * 0.55) *
-                                    1.25
+                        <div className="w-full pt-2 border-t border-white/10 space-y-2">
+                          {npcCounter && npcCounter.tileIndex === inspectedTile.index && (
+                            <div className="rounded-xl border border-violet-400/40 bg-violet-500/15 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <p className="text-violet-100">
+                                🤖 <strong>{npcCounter.ownerName}</strong> contra-propôs{" "}
+                                <strong className="text-amber-300">
+                                  {formatMoney(npcCounter.counterPrice)}
+                                </strong>{" "}
+                                para fechar acordo!
+                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleMakePropertyOffer(
+                                      npcCounter.tileIndex,
+                                      npcCounter.counterPrice,
+                                      npcCounter.counterPrice
+                                    )
+                                  }
+                                  disabled={busyAction !== null}
+                                  className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-extrabold text-white cursor-pointer"
+                                >
+                                  🤝 Aceitar ({formatMoney(npcCounter.counterPrice)})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setNpcCounter(null)}
+                                  className="rounded-lg border border-white/15 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                                >
+                                  Recusar
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={100}
+                              step={100}
+                              value={offerPriceInput}
+                              onChange={(e) => setOfferPriceInput(e.target.value)}
+                              placeholder={`Oferta (ex: ${Math.round(
+                                inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
+                              )})`}
+                              className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMakePropertyOffer(
+                                  inspectedTile.index,
+                                  Math.round(
+                                    inspectedTile.price *
+                                      (1 + inspectedProp.level * 0.55) *
+                                      1.25
+                                  )
                                 )
-                              )
-                            }
-                            disabled={busyAction !== null}
-                            className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
-                          >
-                            💰 Fazer Oferta
-                          </button>
+                              }
+                              disabled={busyAction !== null}
+                              className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
+                            >
+                              💰 Fazer Oferta
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>

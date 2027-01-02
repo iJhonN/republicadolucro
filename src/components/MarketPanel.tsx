@@ -89,6 +89,7 @@ export default function MarketPanel({
   const [aucPrice, setAucPrice] = useState<string>("");
   const [aucMinutes, setAucMinutes] = useState<number>(3);
   const [bidInputs, setBidInputs] = useState<Record<string, string>>({});
+  const [counterInputs, setCounterInputs] = useState<Record<string, string>>({});
 
   // Contratos
   const [showNewContract, setShowNewContract] = useState(false);
@@ -408,6 +409,30 @@ export default function MarketPanel({
       onToast("success", accept ? "Acordo fechado!" : "Proposta recusada.");
     } catch (err) {
       onToast("error", err instanceof Error ? err.message : "Erro ao responder.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleCounterContract(contractId: string, currentPrice: number) {
+    const raw = Number(counterInputs[contractId]);
+    const newPrice = raw > 0 ? raw : Math.round(currentPrice * 1.15);
+    setBusy(`counter-${contractId}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("counter_contract", {
+        p_contract_id: contractId,
+        p_new_price: newPrice,
+      });
+      if (error) throw error;
+      onContractUpdated(data as Contract);
+      setCounterInputs((prev) => ({ ...prev, [contractId]: "" }));
+      onToast("success", `Contra-proposta de ${formatMoney(newPrice)} enviada!`);
+    } catch (err) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao enviar contra-proposta."
+      );
     } finally {
       setBusy(null);
     }
@@ -1090,7 +1115,14 @@ export default function MarketPanel({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-bold text-white">{title}</p>
+                        <p className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                          <span>{title}</span>
+                          {Boolean(c.terms.is_counter) && (
+                            <span className="rounded-full bg-sky-500/20 border border-sky-400/30 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-300">
+                              💬 Contra-proposta
+                            </span>
+                          )}
+                        </p>
                         <p className="text-[10px] text-slate-400">
                           De {playerName(c.party_a)} → {playerName(c.party_b)}
                         </p>
@@ -1107,23 +1139,61 @@ export default function MarketPanel({
                     </div>
 
                     {c.status === "pending" && isRecipient && (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleRespondContract(c.id, true)}
-                          disabled={busy !== null}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-1.5 font-extrabold text-white cursor-pointer"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Aceitar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRespondContract(c.id, false)}
-                          disabled={busy !== null}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 py-1.5 font-bold text-red-200 cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" /> Recusar
-                        </button>
+                      <div className="space-y-1.5">
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleRespondContract(c.id, true)}
+                            disabled={busy !== null}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-1.5 font-extrabold text-white cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Aceitar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRespondContract(c.id, false)}
+                            disabled={busy !== null}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 py-1.5 font-bold text-red-200 cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" /> Recusar
+                          </button>
+                        </div>
+
+                        {(c.kind === "property_offer" ||
+                          c.kind === "property_sale") && (
+                          <div className="flex gap-1.5 pt-1 border-t border-white/10">
+                            <input
+                              type="number"
+                              min={100}
+                              step={100}
+                              value={counterInputs[c.id] ?? ""}
+                              onChange={(e) =>
+                                setCounterInputs((prev) => ({
+                                  ...prev,
+                                  [c.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={`Novo valor (ex: ${Math.round(
+                                Number(c.terms.price ?? 1000) *
+                                  (c.kind === "property_offer" ? 1.2 : 0.85)
+                              )})`}
+                              className="flex-1 rounded-xl border border-white/10 bg-slate-900 px-2.5 py-1.5 text-white font-mono text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCounterContract(
+                                  c.id,
+                                  Number(c.terms.price ?? 1000)
+                                )
+                              }
+                              disabled={busy !== null}
+                              className="shrink-0 rounded-xl border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-[11px] font-extrabold text-sky-200 cursor-pointer"
+                            >
+                              💬 Contra-propor
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
 
