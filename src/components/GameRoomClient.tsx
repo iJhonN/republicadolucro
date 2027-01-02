@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -1062,7 +1063,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao iniciar."
+        getErrorMessage(err, "Erro ao iniciar.")
       );
     } finally {
       setBusyAction(null);
@@ -1093,7 +1094,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao adicionar NPCs."
+        getErrorMessage(err, "Erro ao adicionar NPCs.")
       );
     } finally {
       setBusyAction(null);
@@ -1113,7 +1114,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao remover NPCs."
+        getErrorMessage(err, "Erro ao remover NPCs.")
       );
     } finally {
       setBusyAction(null);
@@ -1136,7 +1137,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao convidar amigo."
+        getErrorMessage(err, "Erro ao convidar amigo.")
       );
     } finally {
       setBusyAction(null);
@@ -1160,7 +1161,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao trocar emoji."
+        getErrorMessage(err, "Erro ao trocar emoji.")
       );
     } finally {
       setBusyAction(null);
@@ -1179,7 +1180,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao alternar modo."
+        getErrorMessage(err, "Erro ao alternar modo.")
       );
     } finally {
       setBusyAction(null);
@@ -1217,7 +1218,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao rolar dados."
+        getErrorMessage(err, "Erro ao rolar dados.")
       );
     } finally {
       setBusyAction(null);
@@ -1247,7 +1248,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao comprar imóvel."
+        getErrorMessage(err, "Erro ao comprar imóvel.")
       );
     } finally {
       setBusyAction(null);
@@ -1286,7 +1287,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao financiar e comprar."
+        getErrorMessage(err, "Erro ao financiar e comprar.")
       );
     } finally {
       setBusyAction(null);
@@ -1323,7 +1324,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao leiloar terreno."
+        getErrorMessage(err, "Erro ao leiloar terreno.")
       );
     } finally {
       setBusyAction(null);
@@ -1356,7 +1357,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao passar a vez."
+        getErrorMessage(err, "Erro ao passar a vez.")
       );
     } finally {
       setBusyAction(null);
@@ -1378,7 +1379,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao construir."
+        getErrorMessage(err, "Erro ao construir.")
       );
     } finally {
       setBusyAction(null);
@@ -1399,7 +1400,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro na manutenção."
+        getErrorMessage(err, "Erro na manutenção.")
       );
     } finally {
       setBusyAction(null);
@@ -1470,7 +1471,7 @@ export default function GameRoomClient({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao enviar oferta."
+        getErrorMessage(err, "Erro ao enviar oferta.")
       );
     } finally {
       setBusyAction(null);
@@ -1510,7 +1511,7 @@ export default function GameRoomClient({
       upsertPlayer(data as Player);
       showToast("success", `Profissão definida: ${prof}!`);
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro ao escolher profissão.");
+      showToast("error", getErrorMessage(err, "Erro ao escolher profissão."));
     } finally {
       setBusyAction(null);
     }
@@ -1536,7 +1537,7 @@ export default function GameRoomClient({
       setNewsIsFake(false);
       showToast("success", "Matéria publicada no Jornal da República!");
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro ao publicar.");
+      showToast("error", getErrorMessage(err, "Erro ao publicar."));
     } finally {
       setBusyAction(null);
     }
@@ -1553,7 +1554,7 @@ export default function GameRoomClient({
       const res = data as { title?: string };
       showToast("info", res.title ?? "Evento da Cidade disparado!");
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro no evento.");
+      showToast("error", getErrorMessage(err, "Erro no evento."));
     } finally {
       setBusyAction(null);
     }
@@ -1574,7 +1575,7 @@ export default function GameRoomClient({
         attorneyId ? "Procurador nomeado!" : "Procuração revogada."
       );
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro ao definir procurador.");
+      showToast("error", getErrorMessage(err, "Erro ao definir procurador."));
     } finally {
       setBusyAction(null);
     }
@@ -1594,7 +1595,7 @@ export default function GameRoomClient({
         `Boletim publicado! Inflação ${Number(res.inflation_rate ?? 1).toFixed(2)}x • Arrecadado ${formatMoney(res.collected ?? 0)}.`
       );
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro no boletim.");
+      showToast("error", getErrorMessage(err, "Erro no boletim."));
     } finally {
       setBusyAction(null);
     }
@@ -1618,7 +1619,7 @@ export default function GameRoomClient({
       setGame(data as Game);
       window.location.reload();
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro ao reiniciar.");
+      showToast("error", getErrorMessage(err, "Erro ao reiniciar."));
     } finally {
       setBusyAction(null);
     }
@@ -1642,7 +1643,7 @@ export default function GameRoomClient({
       router.push("/lobby");
       router.refresh();
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Erro ao apagar sala.");
+      showToast("error", getErrorMessage(err, "Erro ao apagar sala."));
     } finally {
       setBusyAction(null);
     }

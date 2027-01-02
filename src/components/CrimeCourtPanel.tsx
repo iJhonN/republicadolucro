@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/game/board";
 import type { CourtCase, Evidence, Game, Player } from "@/lib/game/types";
@@ -73,7 +74,7 @@ export default function CrimeCourtPanel({
       const res = data as { message?: string };
       onToast("info", res.message ?? "Esquema executado na surdina.");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro no esquema.");
+      onToast("error", getErrorMessage(err, "Erro no esquema."));
     } finally {
       setBusy(null);
     }
@@ -94,7 +95,7 @@ export default function CrimeCourtPanel({
         `Lavagem concluída! +${formatMoney(res.clean_received ?? 0)} em dinheiro limpo.`
       );
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro na lavagem.");
+      onToast("error", getErrorMessage(err, "Erro na lavagem."));
     } finally {
       setBusy(null);
     }
@@ -120,7 +121,7 @@ export default function CrimeCourtPanel({
     } catch (err) {
       onToast(
         "error",
-        err instanceof Error ? err.message : "Erro na investigação."
+        getErrorMessage(err, "Erro na investigação.")
       );
     } finally {
       setBusy(null);
@@ -142,7 +143,7 @@ export default function CrimeCourtPanel({
       setSubTab("tribunal");
       onToast("success", "Processo protocolado no Tribunal!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao denunciar.");
+      onToast("error", getErrorMessage(err, "Erro ao denunciar."));
     } finally {
       setBusy(null);
     }
@@ -163,7 +164,7 @@ export default function CrimeCourtPanel({
       onCaseUpdated(data as CourtCase);
       onToast("success", `Sentença proferida: ${verdict.toUpperCase()}!`);
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao julgar.");
+      onToast("error", getErrorMessage(err, "Erro ao julgar."));
     } finally {
       setBusy(null);
     }
@@ -181,7 +182,7 @@ export default function CrimeCourtPanel({
       const res = data as { freed?: boolean; message?: string };
       onToast(res.freed ? "success" : "error", res.message ?? "Ação executada.");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro na cadeia.");
+      onToast("error", getErrorMessage(err, "Erro na cadeia."));
     } finally {
       setBusy(null);
     }

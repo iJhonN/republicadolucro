@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import RulesModal from "@/components/RulesModal";
@@ -91,7 +92,7 @@ export default function LobbyClient({
       setGames((prev) => [created, ...prev]);
       router.push(`/game/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao criar sala.");
+      setError(getErrorMessage(err, "Erro ao criar sala."));
     } finally {
       setLoading(null);
     }
@@ -131,7 +132,7 @@ export default function LobbyClient({
       router.push(`/game/${created.id}`);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Erro ao criar partida com NPCs."
+        getErrorMessage(err, "Erro ao criar partida com NPCs.")
       );
     } finally {
       setLoading(null);
@@ -167,7 +168,7 @@ export default function LobbyClient({
       const joined = data as Game;
       router.push(`/game/${joined.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao entrar na sala pública.");
+      setError(getErrorMessage(err, "Erro ao entrar na sala pública."));
     } finally {
       setLoading(null);
     }
@@ -195,7 +196,7 @@ export default function LobbyClient({
       const { data: fresh } = await supabase.rpc("list_friends");
       if (fresh) setFriends(fresh as FriendItem[]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao adicionar amigo.");
+      setError(getErrorMessage(err, "Erro ao adicionar amigo."));
     } finally {
       setLoading(null);
     }
@@ -214,7 +215,7 @@ export default function LobbyClient({
       const { data: fresh } = await supabase.rpc("list_friends");
       if (fresh) setFriends(fresh as FriendItem[]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao responder pedido.");
+      setError(getErrorMessage(err, "Erro ao responder pedido."));
     } finally {
       setLoading(null);
     }
@@ -231,7 +232,7 @@ export default function LobbyClient({
       if (rpcError) throw rpcError;
       setFriends((prev) => prev.filter((f) => f.friendship_id !== friendshipId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao remover amigo.");
+      setError(getErrorMessage(err, "Erro ao remover amigo."));
     } finally {
       setLoading(null);
     }
@@ -249,7 +250,7 @@ export default function LobbyClient({
       const joined = data as Game;
       router.push(`/game/${joined.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao aceitar convite.");
+      setError(getErrorMessage(err, "Erro ao aceitar convite."));
     } finally {
       setLoading(null);
     }
@@ -288,7 +289,7 @@ export default function LobbyClient({
       const joined = data as Game;
       router.push(`/game/${joined.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Código inválido.");
+      setError(getErrorMessage(err, "Código inválido."));
     } finally {
       setLoading(null);
     }
@@ -319,7 +320,7 @@ export default function LobbyClient({
       if (rpcError) throw rpcError;
       setGames((prev) => prev.filter((item) => item.id !== game.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao apagar sala.");
+      setError(getErrorMessage(err, "Erro ao apagar sala."));
     } finally {
       setLoading(null);
     }

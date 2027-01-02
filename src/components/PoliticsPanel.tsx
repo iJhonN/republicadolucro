@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/game/board";
 import type {
@@ -99,7 +100,7 @@ export default function PoliticsPanel({
       onElectionUpdated(data as Election);
       onToast("success", "Urna aberta para votação!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao abrir votação.");
+      onToast("error", getErrorMessage(err, "Erro ao abrir votação."));
     } finally {
       setBusy(null);
     }
@@ -116,7 +117,7 @@ export default function PoliticsPanel({
       if (error) throw error;
       onToast("success", "Voto secreto registrado na urna!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao votar.");
+      onToast("error", getErrorMessage(err, "Erro ao votar."));
     } finally {
       setBusy(null);
     }
@@ -132,7 +133,7 @@ export default function PoliticsPanel({
       if (error) throw error;
       onToast("success", "Urna apurada! Confira o resultado no Jornal.");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao apurar urna.");
+      onToast("error", getErrorMessage(err, "Erro ao apurar urna."));
     } finally {
       setBusy(null);
     }
@@ -150,7 +151,7 @@ export default function PoliticsPanel({
       if (error) throw error;
       onToast("success", "Fiscal-Delegado nomeado!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao nomear fiscal.");
+      onToast("error", getErrorMessage(err, "Erro ao nomear fiscal."));
     } finally {
       setBusy(null);
     }
@@ -171,7 +172,7 @@ export default function PoliticsPanel({
       onLawsUpdated(data as TaxLaws);
       onToast("success", "Alíquotas de impostos atualizadas!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao atualizar impostos.");
+      onToast("error", getErrorMessage(err, "Erro ao atualizar impostos."));
     } finally {
       setBusy(null);
     }
@@ -192,7 +193,7 @@ export default function PoliticsPanel({
       onTenderUpdated(data as Tender);
       onToast("success", "Edital publicado! Propostas secretas abertas.");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao publicar edital.");
+      onToast("error", getErrorMessage(err, "Erro ao publicar edital."));
     } finally {
       setBusy(null);
     }
@@ -216,7 +217,7 @@ export default function PoliticsPanel({
       onProposalUpdated(data as Proposal);
       onToast("success", "Proposta secreta protocolada!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro na proposta.");
+      onToast("error", getErrorMessage(err, "Erro na proposta."));
     } finally {
       setBusy(null);
     }
@@ -232,7 +233,7 @@ export default function PoliticsPanel({
       if (error) throw error;
       onToast("success", "Licitação homologada e obra entregue!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao homologar.");
+      onToast("error", getErrorMessage(err, "Erro ao homologar."));
     } finally {
       setBusy(null);
     }

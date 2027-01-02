@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import RulesModal from "@/components/RulesModal";
@@ -65,7 +66,7 @@ export default function LoginPage() {
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Erro ao autenticar. Tente novamente."
+        getErrorMessage(err, "Erro ao autenticar. Tente novamente.")
       );
     } finally {
       setLoading(false);

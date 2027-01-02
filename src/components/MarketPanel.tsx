@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { getErrorMessage } from "@/lib/game/errors";
 import { createClient } from "@/lib/supabase/client";
 import {
   BOARD_TILES,
@@ -184,7 +185,7 @@ export default function MarketPanel({
       onLoanUpdated(data as Loan);
       onToast("success", `Empréstimo de ${formatMoney(loanAmount)} creditado!`);
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro no empréstimo.");
+      onToast("error", getErrorMessage(err, "Erro no empréstimo."));
     } finally {
       setBusy(null);
     }
@@ -201,7 +202,7 @@ export default function MarketPanel({
       onLoanUpdated(data as Loan);
       onToast("success", "Dívida quitada! (+2 Reputação)");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao quitar.");
+      onToast("error", getErrorMessage(err, "Erro ao quitar."));
     } finally {
       setBusy(null);
     }
@@ -225,7 +226,7 @@ export default function MarketPanel({
           : "Hipoteca resgatada!"
       );
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro na hipoteca.");
+      onToast("error", getErrorMessage(err, "Erro na hipoteca."));
     } finally {
       setBusy(null);
     }
@@ -255,7 +256,7 @@ export default function MarketPanel({
       setAucPrice("");
       onToast("success", "Leilão aberto para toda a sala!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao criar leilão.");
+      onToast("error", getErrorMessage(err, "Erro ao criar leilão."));
     } finally {
       setBusy(null);
     }
@@ -295,7 +296,7 @@ export default function MarketPanel({
       );
       setBidInputs((prev) => ({ ...prev, [auction.id]: "" }));
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro no lance.");
+      onToast("error", getErrorMessage(err, "Erro no lance."));
     } finally {
       setBusy(null);
     }
@@ -330,7 +331,7 @@ export default function MarketPanel({
         );
       }
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao votar.");
+      onToast("error", getErrorMessage(err, "Erro ao votar."));
     } finally {
       setBusy(null);
     }
@@ -348,7 +349,7 @@ export default function MarketPanel({
       onAuctionUpdated({ ...auction, settled: true });
       onToast("success", "Leilão encerrado e liquidado!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao encerrar.");
+      onToast("error", getErrorMessage(err, "Erro ao encerrar."));
     } finally {
       setBusy(null);
     }
@@ -390,7 +391,7 @@ export default function MarketPanel({
       setShowNewContract(false);
       onToast("success", "Proposta enviada!");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao propor.");
+      onToast("error", getErrorMessage(err, "Erro ao propor."));
     } finally {
       setBusy(null);
     }
@@ -408,7 +409,7 @@ export default function MarketPanel({
       onContractUpdated(data as Contract);
       onToast("success", accept ? "Acordo fechado!" : "Proposta recusada.");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao responder.");
+      onToast("error", getErrorMessage(err, "Erro ao responder."));
     } finally {
       setBusy(null);
     }
@@ -431,7 +432,7 @@ export default function MarketPanel({
     } catch (err) {
       onToast(
         "error",
-        err instanceof Error ? err.message : "Erro ao enviar contra-proposta."
+        getErrorMessage(err, "Erro ao enviar contra-proposta.")
       );
     } finally {
       setBusy(null);
@@ -455,7 +456,7 @@ export default function MarketPanel({
           : "Você deu calote! (-10 Reputação)"
       );
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro no acordo.");
+      onToast("error", getErrorMessage(err, "Erro no acordo."));
     } finally {
       setBusy(null);
     }
@@ -477,7 +478,7 @@ export default function MarketPanel({
       setCompTicker("");
       onToast("success", "IPO lançado na Bolsa de Valores! (+4 Influência)");
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro ao abrir empresa.");
+      onToast("error", getErrorMessage(err, "Erro ao abrir empresa."));
     } finally {
       setBusy(null);
     }
@@ -500,7 +501,7 @@ export default function MarketPanel({
         `${side === "buy" ? "Comprou" : "Vendeu"} ${qty} ações (${formatMoney(res.total ?? 0)}) • Nova cotação: ${formatMoney(res.new_price ?? 100)}`
       );
     } catch (err) {
-      onToast("error", err instanceof Error ? err.message : "Erro na operação.");
+      onToast("error", getErrorMessage(err, "Erro na operação."));
     } finally {
       setBusy(null);
     }
