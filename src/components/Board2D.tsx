@@ -7,17 +7,19 @@ import {
   formatMoney,
   getTileGridPosition,
 } from "@/lib/game/board";
-import type { Player, Property, RollResult } from "@/lib/game/types";
-import { BookOpen, Dices, Gavel, Lightbulb, Loader2, ShoppingBag, SkipForward } from "lucide-react";
+import type { Loan, Player, Property, RollResult } from "@/lib/game/types";
+import { BookOpen, Dices, Gavel, Landmark, Lightbulb, Loader2, ShoppingBag, SkipForward } from "lucide-react";
 
 interface Board2DProps {
   players: Player[];
   properties: Property[];
+  loans?: Loan[];
   me: Player | undefined;
   selectedTile: number | null;
   onSelectTile: (index: number) => void;
   onRoll: () => void;
   onBuyCurrent: () => void;
+  onBuyWithLoan?: () => void;
   onAuctionCurrent: () => void;
   onEndTurn?: () => void;
   onOpenRules: () => void;
@@ -66,11 +68,13 @@ function formatShortPrice(price: number): string {
 export default function Board2D({
   players,
   properties,
+  loans = [],
   me,
   selectedTile,
   onSelectTile,
   onRoll,
   onBuyCurrent,
+  onBuyWithLoan,
   onAuctionCurrent,
   onEndTurn,
   onOpenRules,
@@ -108,6 +112,32 @@ export default function Board2D({
     isFreeProperty && (me?.balance ?? 0) >= currentTile.price;
 
   const myProps = me ? properties.filter((p) => p.owner_id === me.id) : [];
+
+  // Crédito bancário disponível (mesma regra do Banco: 50% do patrimônio, mínimo R$ 5.000)
+  const loanShortfall = Math.max(0, currentTile.price - (me?.balance ?? 0));
+  const myPropsValue = myProps.reduce((sum, pr) => {
+    const t = BOARD_TILES[pr.tile_index];
+    return sum + Math.round((t?.price ?? 0) * (1 + pr.level * 0.5));
+  }, 0);
+  const bankNetWorth = Math.max(0, me?.balance ?? 0) + myPropsValue;
+  const bankCreditLimit = Math.max(5000, Math.round(bankNetWorth * 0.5));
+  const currentBankDebt = me
+    ? loans
+        .filter(
+          (l) =>
+            l.borrower_player_id === me.id &&
+            !l.lender_player_id &&
+            l.remaining > 0
+        )
+        .reduce((sum, l) => sum + l.remaining, 0)
+    : 0;
+  const availableBankCredit = Math.max(0, bankCreditLimit - currentBankDebt);
+  const canBuyWithLoan =
+    isFreeProperty &&
+    !canBuyCurrent &&
+    loanShortfall > 0 &&
+    availableBankCredit >= loanShortfall &&
+    Boolean(onBuyWithLoan);
   const lowConditionProp = myProps.find((p) => p.condition < 70);
 
   let contextualTip =
@@ -362,6 +392,24 @@ export default function Board2D({
                       )}
                       <span className="truncate">
                         Comprar ({formatMoney(currentTile.price)})
+                      </span>
+                    </button>
+                  )}
+                  {canBuyWithLoan && onBuyWithLoan && (
+                    <button
+                      type="button"
+                      onClick={onBuyWithLoan}
+                      disabled={busyAction !== null}
+                      title={`Pede ${formatMoney(loanShortfall)} emprestado no Banco (8% juros) e compra ${currentTile.name} agora!`}
+                      className="flex-1 flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 active:translate-y-0.5 disabled:opacity-50 py-1.5 sm:py-2 px-2 text-[10px] sm:text-xs font-extrabold text-white shadow-lg shadow-sky-500/25 transition cursor-pointer"
+                    >
+                      {busyAction === "buy-loan" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Landmark className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        Empréstimo + Comprar ({formatMoney(loanShortfall)})
                       </span>
                     </button>
                   )}

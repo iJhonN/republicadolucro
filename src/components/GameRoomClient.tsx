@@ -1136,6 +1136,45 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleBuyPropertyWithLoan() {
+    setBusyAction("buy-loan");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("buy_property_with_loan", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      upsertProperty(data as Property);
+      playSound("coin");
+      const [gRes, lRes] = await Promise.all([
+        supabase
+          .from("games")
+          .select("*")
+          .eq("id", activeGame.id)
+          .maybeSingle(),
+        supabase.from("loans").select("*").eq("game_id", activeGame.id),
+      ]);
+      if (gRes.data) {
+        setGame(gRes.data as Game);
+        lastTurnIdRef.current = (gRes.data as Game).current_turn_player_id ?? null;
+      }
+      if (lRes.data) {
+        for (const l of lRes.data as Loan[]) upsertLoan(l);
+      }
+      showToast(
+        "success",
+        "🏦 Empréstimo aprovado e imóvel comprado no seu nome!"
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao financiar e comprar."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleAuctionCurrentTile() {
     if (!me) return;
     setBusyAction("auction-current");
@@ -2093,6 +2132,7 @@ export default function GameRoomClient({
           <Board2D
             players={activePlayers}
             properties={activeProperties}
+            loans={loans}
             me={me}
             selectedTile={selectedTile}
             onSelectTile={(idx) => {
@@ -2102,6 +2142,7 @@ export default function GameRoomClient({
             }}
             onRoll={handleRollDice}
             onBuyCurrent={handleBuyProperty}
+            onBuyWithLoan={handleBuyPropertyWithLoan}
             onAuctionCurrent={handleAuctionCurrentTile}
             onEndTurn={handleEndTurn}
             onOpenRules={() => setRulesOpen(true)}
