@@ -31,6 +31,7 @@ import type {
   CourtCase,
   Election,
   Evidence,
+  FriendItem,
   Game,
   GameEvent,
   Loan,
@@ -206,6 +207,8 @@ export default function GameRoomClient({
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [emojiModalOpen, setEmojiModalOpen] = useState(false);
+  const [myFriends, setMyFriends] = useState<FriendItem[]>([]);
+  const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>([]);
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
@@ -223,6 +226,14 @@ export default function GameRoomClient({
   // Restaura preferência de notificações e som
   useEffect(() => {
     setSoundOn(getSavedSoundEnabled());
+    const supabase = createClient();
+    supabase.rpc("list_friends").then(({ data }) => {
+      if (data) {
+        setMyFriends(
+          (data as FriendItem[]).filter((f) => f.status === "accepted")
+        );
+      }
+    });
     if (typeof window === "undefined" || !("Notification" in window)) return;
     const saved = window.localStorage.getItem("rl_notifications");
     if (Notification.permission === "granted" && saved !== "off") {
@@ -986,6 +997,29 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleInviteFriend(friendUserId: string, friendName: string) {
+    setBusyAction(`invite-${friendUserId}`);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("invite_friend_to_game", {
+        p_game_id: activeGame.id,
+        p_friend_user_id: friendUserId,
+      });
+      if (error) throw error;
+      setInvitedFriendIds((prev) =>
+        prev.includes(friendUserId) ? prev : [...prev, friendUserId]
+      );
+      showToast("success", `Convite enviado para ${friendName}!`);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao convidar amigo."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleChangeEmoji(emoji: string) {
     if (!me || me.avatar_emoji === emoji) return;
     setBusyAction(`emoji-${emoji}`);
@@ -1470,7 +1504,7 @@ export default function GameRoomClient({
                 <BookOpen className="h-3 w-3" /> Regras
               </button>
               <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                Sala de Espera
+                {activeGame.is_public ? "🌐 Pública" : "🔒 Privada"}
               </span>
             </div>
           </div>
@@ -1576,6 +1610,42 @@ export default function GameRoomClient({
               })}
             </div>
           </div>
+
+          {myFriends.length > 0 && activePlayers.length < activeGame.max_players && (
+            <div className="space-y-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                👥 Convidar amigos
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {myFriends
+                  .filter(
+                    (fr) =>
+                      !activePlayers.some((p) => p.user_id === fr.friend_user_id)
+                  )
+                  .map((fr) => {
+                    const sent = invitedFriendIds.includes(fr.friend_user_id);
+                    return (
+                      <button
+                        key={fr.friendship_id}
+                        type="button"
+                        disabled={sent || busyAction !== null}
+                        onClick={() =>
+                          handleInviteFriend(fr.friend_user_id, fr.display_name)
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          sent
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 opacity-80"
+                            : "border-white/10 bg-slate-950/80 text-white hover:border-emerald-400/50 hover:bg-slate-800"
+                        }`}
+                      >
+                        {sent ? "✓ Convidado:" : "+ Convidar"}{" "}
+                        <span>{fr.display_name}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3.5 flex items-start gap-2.5 text-xs text-slate-300">
             <Lightbulb className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />

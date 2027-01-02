@@ -40,6 +40,7 @@ export interface Game {
   season_days: number;
   max_players: number;
   live_mode: boolean;
+  is_public?: boolean;
   starting_balance?: number;
   treasury: number;
   inflation_rate: number;
@@ -269,4 +270,37 @@ export interface Shareholding {
   company_id: string;
   player_id: string;
   shares: number;
+}
+
+export interface PublicGame {
+  id: string;
+  name: string;
+  status: "lobby" | "active";
+  season_days: number;
+  live_mode: boolean;
+  starting_balance: number;
+  max_players: number;
+  player_count: number;
+  host_name: string;
+  created_at: string;
+}
+
+export interface FriendItem {
+  friendship_id: string;
+  friend_user_id: string;
+  display_name: string;
+  friend_code: string;
+  status: "pending" | "accepted";
+  direction: "incoming" | "outgoing";
+  created_at: string;
+}
+
+export interface GameInvite {
+  invite_id: string;
+  game_id: string;
+  game_name: string;
+  from_name: string;
+  starting_balance: number;
+  live_mode: boolean;
+  created_at: string;
 }

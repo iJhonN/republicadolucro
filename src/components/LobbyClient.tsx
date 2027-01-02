@@ -5,21 +5,28 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import RulesModal from "@/components/RulesModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
-import type { Game } from "@/lib/game/types";
+import type { FriendItem, Game, GameInvite, PublicGame } from "@/lib/game/types";
 import {
   ArrowRight,
   BookOpen,
   Bot,
   Check,
   Copy,
+  Globe,
   KeyRound,
   Landmark,
   Lightbulb,
   Loader2,
+  Lock,
   LogOut,
   Plus,
+  RefreshCw,
   Sparkles,
   Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
 } from "lucide-react";
 
 interface LobbyClientProps {
@@ -27,31 +34,46 @@ interface LobbyClientProps {
   userEmail: string;
   displayName: string;
   avatarEmoji: string;
+  friendCode: string;
   initialGames: Game[];
+  initialPublicGames: PublicGame[];
+  initialFriends: FriendItem[];
+  initialInvites: GameInvite[];
 }
 
 export default function LobbyClient({
   currentUserId,
   userEmail,
   displayName,
-  avatarEmoji,
+  friendCode,
   initialGames,
+  initialPublicGames,
+  initialFriends,
+  initialInvites,
 }: LobbyClientProps) {
   const router = useRouter();
   const [games, setGames] = useState<Game[]>(initialGames);
+  const [publicGames, setPublicGames] = useState<PublicGame[]>(initialPublicGames);
+  const [friends, setFriends] = useState<FriendItem[]>(initialFriends);
+  const [invites, setInvites] = useState<GameInvite[]>(initialInvites);
   const [roomName, setRoomName] = useState("");
   const [seasonDays, setSeasonDays] = useState(21);
   const [startingBalance, setStartingBalance] = useState(15000);
   const [liveMode, setLiveMode] = useState(true);
+  const [isPublic, setIsPublic] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
-  const [loading, setLoading] = useState<"create" | "join" | string | null>(null);
+  const [friendInput, setFriendInput] = useState("");
+  const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedFriendCode, setCopiedFriendCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
 
   async function handleCreateGame(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading("create");
 
     try {
@@ -61,6 +83,7 @@ export default function LobbyClient({
         p_season_days: seasonDays,
         p_live_mode: liveMode,
         p_starting_balance: startingBalance,
+        p_is_public: isPublic,
       });
 
       if (rpcError) throw rpcError;
@@ -76,6 +99,7 @@ export default function LobbyClient({
 
   async function handleCreateGameWithBots() {
     setError(null);
+    setNotice(null);
     setLoading("create-bots");
 
     try {
@@ -87,6 +111,7 @@ export default function LobbyClient({
           p_season_days: seasonDays,
           p_live_mode: true,
           p_starting_balance: startingBalance,
+          p_is_public: false,
         }
       );
       if (createErr) throw createErr;
@@ -111,6 +136,141 @@ export default function LobbyClient({
     } finally {
       setLoading(null);
     }
+  }
+
+  async function handleRefreshPublicAndFriends() {
+    setLoading("refresh");
+    try {
+      const supabase = createClient();
+      const [pubRes, frRes, invRes] = await Promise.all([
+        supabase.rpc("list_public_games"),
+        supabase.rpc("list_friends"),
+        supabase.rpc("list_game_invites"),
+      ]);
+      if (pubRes.data) setPublicGames(pubRes.data as PublicGame[]);
+      if (frRes.data) setFriends(frRes.data as FriendItem[]);
+      if (invRes.data) setInvites(invRes.data as GameInvite[]);
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleJoinPublicGame(gameId: string) {
+    setError(null);
+    setLoading(`pub-${gameId}`);
+    try {
+      const supabase = createClient();
+      const { data, error: rpcError } = await supabase.rpc("join_public_game", {
+        p_game_id: gameId,
+      });
+      if (rpcError) throw rpcError;
+      const joined = data as Game;
+      router.push(`/game/${joined.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao entrar na sala pública.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleAddFriend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!friendInput.trim()) return;
+    setError(null);
+    setNotice(null);
+    setLoading("add-friend");
+    try {
+      const supabase = createClient();
+      const { data, error: rpcError } = await supabase.rpc("send_friend_request", {
+        p_identifier: friendInput.trim(),
+      });
+      if (rpcError) throw rpcError;
+      const res = data as { status?: string; name?: string };
+      setFriendInput("");
+      setNotice(
+        res.status === "accepted"
+          ? `Agora você e ${res.name} são amigos!`
+          : `Pedido de amizade enviado para ${res.name}!`
+      );
+      const { data: fresh } = await supabase.rpc("list_friends");
+      if (fresh) setFriends(fresh as FriendItem[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao adicionar amigo.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleRespondFriend(friendshipId: string, accept: boolean) {
+    setError(null);
+    setLoading(`fr-${friendshipId}`);
+    try {
+      const supabase = createClient();
+      const { error: rpcError } = await supabase.rpc("respond_friend_request", {
+        p_friendship_id: friendshipId,
+        p_accept: accept,
+      });
+      if (rpcError) throw rpcError;
+      const { data: fresh } = await supabase.rpc("list_friends");
+      if (fresh) setFriends(fresh as FriendItem[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao responder pedido.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleRemoveFriend(friendshipId: string) {
+    setError(null);
+    setLoading(`rm-${friendshipId}`);
+    try {
+      const supabase = createClient();
+      const { error: rpcError } = await supabase.rpc("remove_friend", {
+        p_friendship_id: friendshipId,
+      });
+      if (rpcError) throw rpcError;
+      setFriends((prev) => prev.filter((f) => f.friendship_id !== friendshipId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao remover amigo.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleAcceptInvite(inviteId: string) {
+    setError(null);
+    setLoading(`inv-${inviteId}`);
+    try {
+      const supabase = createClient();
+      const { data, error: rpcError } = await supabase.rpc("accept_game_invite", {
+        p_invite_id: inviteId,
+      });
+      if (rpcError) throw rpcError;
+      const joined = data as Game;
+      router.push(`/game/${joined.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao aceitar convite.");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleDeclineInvite(inviteId: string) {
+    setLoading(`dec-${inviteId}`);
+    try {
+      const supabase = createClient();
+      await supabase.rpc("decline_game_invite", { p_invite_id: inviteId });
+      setInvites((prev) => prev.filter((i) => i.invite_id !== inviteId));
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  function copyMyFriendCode() {
+    if (!friendCode) return;
+    navigator.clipboard.writeText(friendCode);
+    setCopiedFriendCode(true);
+    setTimeout(() => setCopiedFriendCode(false), 1800);
   }
 
   async function handleJoinGame(e: React.FormEvent) {
@@ -251,6 +411,59 @@ export default function LobbyClient({
           </div>
         )}
 
+        {notice && (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            {notice}
+          </div>
+        )}
+
+        {/* Convites de Sala recebidos de Amigos */}
+        {invites.length > 0 && (
+          <section className="rounded-3xl border border-amber-400/35 bg-amber-500/10 p-4 space-y-2.5 shadow-xl">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              📩 Convites de amigos ({invites.length})
+            </h2>
+            <div className="space-y-2">
+              {invites.map((inv) => (
+                <div
+                  key={inv.invite_id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3.5 py-2.5"
+                >
+                  <div className="text-xs">
+                    <p className="font-bold text-white">
+                      {inv.from_name} te convidou para{" "}
+                      <span className="text-amber-300">{inv.game_name}</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Saldo inicial R${" "}
+                      {Number(inv.starting_balance).toLocaleString("pt-BR")}{" "}
+                      {inv.live_mode ? "• ⚡ Ao Vivo" : "• ⏳ Casual"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDeclineInvite(inv.invite_id)}
+                      disabled={loading !== null}
+                      className="rounded-xl border border-white/10 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 cursor-pointer"
+                    >
+                      Recusar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptInvite(inv.invite_id)}
+                      disabled={loading !== null}
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+                    >
+                      Aceitar e Entrar
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <div className="grid gap-4 md:grid-cols-2">
           {/* Criar sala */}
           <form
@@ -360,6 +573,38 @@ export default function LobbyClient({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-300">
+                Visibilidade da sala
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPublic(false)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
+                    !isPublic
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                      : "border-white/10 bg-slate-950/90 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Privada (código)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPublic(true)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
+                    isPublic
+                      ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                      : "border-white/10 bg-slate-950/90 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Pública (aberta)
+                </button>
+              </div>
+            </div>
+
             <div className="space-y-2">
               <button
                 type="submit"
@@ -368,10 +613,12 @@ export default function LobbyClient({
               >
                 {loading === "create" ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isPublic ? (
+                  <Globe className="h-4 w-4" />
                 ) : (
                   <Sparkles className="h-4 w-4" />
                 )}
-                Fundar sala (com amigos)
+                {isPublic ? "Criar sala pública" : "Fundar sala privada"}
               </button>
 
               <button
@@ -436,6 +683,199 @@ export default function LobbyClient({
           </form>
         </div>
 
+        {/* Salas Públicas Abertas + Amigos */}
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Salas Públicas Abertas */}
+          <section className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-5 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="font-extrabold text-sm text-white">
+                    Salas Públicas ({publicGames.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Entre direto sem precisar de código
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRefreshPublicAndFriends}
+                disabled={loading !== null}
+                title="Atualizar salas públicas"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-slate-950/80 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    loading === "refresh" ? "animate-spin" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            {publicGames.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 bg-slate-950/40 p-5 text-center text-xs text-slate-500">
+                Nenhuma sala pública aberta agora. Crie uma marcando{" "}
+                <strong className="text-sky-300">Pública (aberta)</strong>!
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {publicGames.map((pg) => (
+                  <div
+                    key={pg.id}
+                    className="rounded-2xl border border-white/10 bg-slate-950/75 p-3 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-xs text-white truncate">
+                        {pg.name}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate">
+                        Por {pg.host_name} • {pg.player_count}/{pg.max_players}{" "}
+                        jogadores • R${" "}
+                        {Number(pg.starting_balance).toLocaleString("pt-BR")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleJoinPublicGame(pg.id)}
+                      disabled={loading !== null}
+                      className="shrink-0 rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+                    >
+                      {loading === `pub-${pg.id}` ? "..." : "Entrar"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Amigos */}
+          <section className="rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur p-5 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="font-extrabold text-sm text-white">
+                    Amigos ({friends.filter((f) => f.status === "accepted").length})
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Adicione por código ou e-mail e convide para salas
+                  </p>
+                </div>
+              </div>
+              {friendCode && (
+                <button
+                  type="button"
+                  onClick={copyMyFriendCode}
+                  title="Copiar seu código de amigo"
+                  className="inline-flex items-center gap-1 rounded-xl border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500/20 cursor-pointer shrink-0"
+                >
+                  {friendCode}
+                  {copiedFriendCode ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleAddFriend} className="flex gap-1.5">
+              <input
+                type="text"
+                value={friendInput}
+                onChange={(e) => setFriendInput(e.target.value)}
+                placeholder="Código (RL-XXXXXX) ou e-mail..."
+                className="flex-1 rounded-xl border border-white/10 bg-slate-950/90 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={loading !== null || !friendInput.trim()}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-3 py-2 text-xs font-extrabold text-white cursor-pointer shrink-0"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Adicionar
+              </button>
+            </form>
+
+            {friends.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 bg-slate-950/40 p-4 text-center text-xs text-slate-500">
+                Nenhum amigo adicionado ainda. Compartilhe seu código{" "}
+                <strong className="font-mono text-amber-300">
+                  {friendCode || "RL-..."}
+                </strong>
+                !
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {friends.map((fr) => (
+                  <div
+                    key={fr.friendship_id}
+                    className="rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-xs text-white truncate flex items-center gap-1.5">
+                        {fr.display_name}
+                        {fr.status === "accepted" && (
+                          <UserCheck className="h-3 w-3 text-emerald-400 shrink-0" />
+                        )}
+                      </p>
+                      <p className="text-[10px] text-slate-400 font-mono">
+                        {fr.status === "pending"
+                          ? fr.direction === "incoming"
+                            ? "Pedido recebido"
+                            : "Pedido enviado"
+                          : fr.friend_code}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {fr.status === "pending" && fr.direction === "incoming" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRespondFriend(fr.friendship_id, true)
+                            }
+                            disabled={loading !== null}
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                          >
+                            Aceitar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRespondFriend(fr.friendship_id, false)
+                            }
+                            disabled={loading !== null}
+                            className="rounded-lg border border-white/10 bg-slate-800 hover:bg-slate-700 p-1 text-slate-300 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFriend(fr.friendship_id)}
+                          disabled={loading !== null}
+                          title="Remover"
+                          className="rounded-lg border border-white/10 bg-slate-900 hover:bg-red-500/20 hover:text-red-300 p-1.5 text-slate-400 cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
         {/* Minhas salas */}
         <section className="space-y-3">
           <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-slate-400">
@@ -457,6 +897,11 @@ export default function LobbyClient({
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-white truncate">{g.name}</h3>
+                      {g.is_public && (
+                        <span className="rounded-full bg-sky-500/15 border border-sky-400/30 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                          🌐 Pública
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                           g.status === "active"
