@@ -315,6 +315,7 @@ export default function MarketPanel({
         needed?: number;
       };
       if (res.settled) {
+        onAuctionUpdated({ ...auction, settled: true });
         onToast(
           "success",
           res.winner
@@ -343,6 +344,7 @@ export default function MarketPanel({
         p_force_early: forceEarly,
       });
       if (error) throw error;
+      onAuctionUpdated({ ...auction, settled: true });
       onToast("success", "Leilão encerrado e liquidado!");
     } catch (err) {
       onToast("error", err instanceof Error ? err.message : "Erro ao encerrar.");

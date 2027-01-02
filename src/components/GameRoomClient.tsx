@@ -900,6 +900,70 @@ export default function GameRoomClient({
     upsertProperty,
   ]);
 
+  // Finalização automática de leilões assim que o tempo chega a 00:00 (inclusive quando um bot vence!)
+  const settlingAuctionIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (activeGame.status !== "active") return;
+    const openAuctions = auctions.filter((a) => !a.settled);
+    if (openAuctions.length === 0) return;
+
+    const nowMs = Date.now();
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    for (const auc of openAuctions) {
+      if (settlingAuctionIdsRef.current.has(auc.id)) continue;
+      const msLeft = new Date(auc.ends_at).getTime() - nowMs;
+      const waitMs = Math.max(500, msLeft + 600);
+
+      const t = setTimeout(async () => {
+        if (settlingAuctionIdsRef.current.has(auc.id)) return;
+        settlingAuctionIdsRef.current.add(auc.id);
+        try {
+          const supabase = createClient();
+          const { error } = await supabase.rpc("settle_auction", {
+            p_auction: auc.id,
+            p_force_early: false,
+          });
+          if (!error) {
+            upsertAuction({ ...auc, settled: true });
+            const [pRes, prRes] = await Promise.all([
+              supabase
+                .from("players")
+                .select("*")
+                .eq("game_id", activeGame.id)
+                .order("turn_order", { ascending: true }),
+              supabase
+                .from("properties")
+                .select("*")
+                .eq("game_id", activeGame.id),
+            ]);
+            if (pRes.data) {
+              for (const pl of pRes.data as Player[]) upsertPlayer(pl);
+            }
+            if (prRes.data) {
+              for (const prop of prRes.data as Property[]) upsertProperty(prop);
+            }
+          }
+        } finally {
+          settlingAuctionIdsRef.current.delete(auc.id);
+        }
+      }, waitMs);
+
+      timers.push(t);
+    }
+
+    return () => {
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [
+    activeGame.id,
+    activeGame.status,
+    auctions,
+    upsertAuction,
+    upsertPlayer,
+    upsertProperty,
+  ]);
+
   const ranking = useMemo(() => {
     return [...activePlayers]
       .map((pl) => ({
