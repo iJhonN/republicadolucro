@@ -5,6 +5,7 @@ import { getErrorMessage } from "@/lib/game/errors";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import RulesModal from "@/components/RulesModal";
+import PlayerProfileModal from "@/components/PlayerProfileModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import type { FriendItem, Game, GameInvite, PublicGame } from "@/lib/game/types";
 import {
@@ -70,6 +71,7 @@ export default function LobbyClient({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedFriendCode, setCopiedFriendCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   async function handleCreateGame(e: React.FormEvent) {
     e.preventDefault();
@@ -353,6 +355,14 @@ export default function LobbyClient({
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <PwaInstallPrompt />
+            <button
+              type="button"
+              onClick={() => setProfileUserId("me")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-emerald-200 transition cursor-pointer"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span className="hidden xs:inline sm:inline">Perfil</span>
+            </button>
             <button
               type="button"
               onClick={() => setRulesOpen(true)}
@@ -819,7 +829,12 @@ export default function LobbyClient({
                     key={fr.friendship_id}
                     className="rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setProfileUserId(fr.friend_user_id)}
+                      className="min-w-0 text-left hover:opacity-85 transition cursor-pointer"
+                      title="Ver perfil e conquistas"
+                    >
                       <p className="font-bold text-xs text-white truncate flex items-center gap-1.5">
                         {fr.display_name}
                         {fr.status === "accepted" && (
@@ -831,9 +846,9 @@ export default function LobbyClient({
                           ? fr.direction === "incoming"
                             ? "Pedido recebido"
                             : "Pedido enviado"
-                          : fr.friend_code}
+                          : `${fr.friend_code} • Ver perfil`}
                       </p>
-                    </div>
+                    </button>
                     <div className="flex items-center gap-1 shrink-0">
                       {fr.status === "pending" && fr.direction === "incoming" ? (
                         <>
@@ -968,6 +983,10 @@ export default function LobbyClient({
       </main>
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <PlayerProfileModal
+        userId={profileUserId}
+        onClose={() => setProfileUserId(null)}
+      />
     </div>
   );
 }

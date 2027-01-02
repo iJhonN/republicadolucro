@@ -47,6 +47,7 @@ import type {
 } from "@/lib/game/types";
 import Board2D from "@/components/Board2D";
 import RulesModal from "@/components/RulesModal";
+import PlayerProfileModal from "@/components/PlayerProfileModal";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import MarketPanel from "@/components/MarketPanel";
 import PoliticsPanel from "@/components/PoliticsPanel";
@@ -207,6 +208,7 @@ export default function GameRoomClient({
   const [newsIsFake, setNewsIsFake] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [emojiModalOpen, setEmojiModalOpen] = useState(false);
   const [myFriends, setMyFriends] = useState<FriendItem[]>([]);
   const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>([]);
@@ -3241,15 +3243,32 @@ export default function GameRoomClient({
                           {entry.player.avatar_emoji}
                         </span>
                         <div className="min-w-0">
-                          <p
-                            className={`text-sm font-bold truncate ${
-                              entry.player.is_bankrupt
-                                ? "text-slate-400 line-through"
-                                : "text-white"
-                            }`}
-                          >
-                            {entry.player.display_name}
-                          </p>
+                          {entry.player.user_id ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProfileUserId(entry.player.user_id)
+                              }
+                              title="Ver perfil, vitórias e conquistas"
+                              className={`text-sm font-bold truncate hover:underline text-left cursor-pointer ${
+                                entry.player.is_bankrupt
+                                  ? "text-slate-400 line-through"
+                                  : "text-white hover:text-amber-200"
+                              }`}
+                            >
+                              {entry.player.display_name}
+                            </button>
+                          ) : (
+                            <p
+                              className={`text-sm font-bold truncate ${
+                                entry.player.is_bankrupt
+                                  ? "text-slate-400 line-through"
+                                  : "text-white"
+                              }`}
+                            >
+                              {entry.player.display_name}
+                            </p>
+                          )}
                           <p className="text-[11px] text-slate-400">
                             {formatMoney(entry.netWorth)} • {entry.propCount}{" "}
                             imóveis
@@ -3958,6 +3977,10 @@ export default function GameRoomClient({
         summary={whileAway}
         inflationRate={activeGame.inflation_rate ?? 1}
         onClose={() => setWhileAway(null)}
+      />
+      <PlayerProfileModal
+        userId={profileUserId}
+        onClose={() => setProfileUserId(null)}
       />
     </div>
   );
