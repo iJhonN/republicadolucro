@@ -107,7 +107,9 @@ export default function Board2D({
     : players[0];
   const isMyTurn =
     !currentTurnPlayerId || !me || currentTurnPlayerId === me.id;
-  const orderedPlayers = [...players].sort((a, b) => a.turn_order - b.turn_order);
+  const orderedPlayers = [...players]
+    .filter((p) => !p.is_bankrupt)
+    .sort((a, b) => a.turn_order - b.turn_order);
   const isFreeProperty =
     Boolean(me) &&
     currentTile.kind === "property" &&
@@ -174,7 +176,9 @@ export default function Board2D({
             const { row, col } = getTileGridPosition(tile.index);
             const prop = propByTile.get(tile.index);
             const owner = prop?.owner_id ? playerById.get(prop.owner_id) : undefined;
-            const playersHere = players.filter((p) => p.position === tile.index);
+            const playersHere = players.filter(
+              (p) => p.position === tile.index && !p.is_bankrupt
+            );
             const district = tile.district ? DISTRICTS[tile.district] : null;
             const isSelected = selectedTile === tile.index;
             const isMyPos = me?.position === tile.index;

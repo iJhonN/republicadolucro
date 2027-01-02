@@ -1027,7 +1027,12 @@ export default function GameRoomClient({
         legacy: computeLegacy(pl, activeProperties),
         propCount: activeProperties.filter((p) => p.owner_id === pl.id).length,
       }))
-      .sort((a, b) => b.legacy - a.legacy);
+      .sort((a, b) => {
+        if (a.player.is_bankrupt !== b.player.is_bankrupt) {
+          return a.player.is_bankrupt ? 1 : -1;
+        }
+        return b.legacy - a.legacy;
+      });
   }, [activePlayers, activeProperties]);
 
   const myProperties = useMemo(
@@ -1620,6 +1625,31 @@ export default function GameRoomClient({
       window.location.reload();
     } catch (err) {
       showToast("error", getErrorMessage(err, "Erro ao reiniciar."));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleFinishSeasonEarly() {
+    if (
+      !window.confirm(
+        "Encerrar esta temporada agora e coroar o líder do Ranking de Legado?"
+      )
+    ) {
+      return;
+    }
+    setBusyAction("finish");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("finish_season_early", {
+        p_game_id: activeGame.id,
+      });
+      if (error) throw error;
+      setGame(data as Game);
+      playSound("gavel");
+      showToast("success", "🏆 Temporada encerrada! Confira o Pódio Final.");
+    } catch (err) {
+      showToast("error", getErrorMessage(err, "Erro ao encerrar temporada."));
     } finally {
       setBusyAction(null);
     }
@@ -3175,8 +3205,9 @@ export default function GameRoomClient({
               <div className="space-y-2">
                 {ranking.map((entry, idx) => {
                   const badges: string[] = [];
-                  if (entry.player.reputation >= 65) badges.push("🏅 Ficha Limpa");
-                  if (entry.netWorth >= 30000 || entry.propCount >= 5) badges.push("👑 Magnata");
+                  if (entry.player.is_bankrupt) badges.push("💀 Falido");
+                  if (!entry.player.is_bankrupt && entry.player.reputation >= 65) badges.push("🏅 Ficha Limpa");
+                  if (!entry.player.is_bankrupt && (entry.netWorth >= 30000 || entry.propCount >= 5)) badges.push("👑 Magnata");
                   if (entry.player.dirty_money >= 3000) badges.push("🦊 Laranjal");
                   if (entry.player.office !== "none") badges.push(`🏛️ ${entry.player.office}`);
                   if (companies.some((c) => c.founder_player_id === entry.player.id)) {
@@ -3186,7 +3217,9 @@ export default function GameRoomClient({
                     <div
                       key={entry.player.id}
                       className={`rounded-2xl border p-3 flex items-center justify-between gap-2 transition ${
-                        entry.player.user_id === currentUserId
+                        entry.player.is_bankrupt
+                          ? "border-red-500/20 bg-red-950/20 opacity-60"
+                          : entry.player.user_id === currentUserId
                           ? "border-emerald-500/40 bg-emerald-500/10"
                           : "border-white/5 bg-slate-950/60"
                       }`}
@@ -3194,10 +3227,12 @@ export default function GameRoomClient({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className={`font-mono text-xs font-black w-5 ${
-                            idx === 0 ? "text-amber-300" : "text-slate-500"
+                            idx === 0 && !entry.player.is_bankrupt
+                              ? "text-amber-300"
+                              : "text-slate-500"
                           }`}
                         >
-                          #{idx + 1}
+                          {entry.player.is_bankrupt ? "💀" : `#${idx + 1}`}
                         </span>
                         <span
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm shadow"
@@ -3206,7 +3241,13 @@ export default function GameRoomClient({
                           {entry.player.avatar_emoji}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-white truncate">
+                          <p
+                            className={`text-sm font-bold truncate ${
+                              entry.player.is_bankrupt
+                                ? "text-slate-400 line-through"
+                                : "text-white"
+                            }`}
+                          >
                             {entry.player.display_name}
                           </p>
                           <p className="text-[11px] text-slate-400">
@@ -3284,6 +3325,16 @@ export default function GameRoomClient({
                       className="flex-1 rounded-xl border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 py-1.5 px-2 text-[11px] font-bold text-amber-200 cursor-pointer"
                     >
                       📈 Boletim Econômico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFinishSeasonEarly}
+                      disabled={busyAction !== null}
+                      title="Encerrar temporada agora e coroar o líder"
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                    >
+                      <Trophy className="h-3.5 w-3.5" />
+                      Encerrar
                     </button>
                     <button
                       type="button"
