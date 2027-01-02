@@ -8,7 +8,7 @@ import {
   getTileGridPosition,
 } from "@/lib/game/board";
 import type { Loan, Player, Property, RollResult } from "@/lib/game/types";
-import { BookOpen, Dices, Gavel, Landmark, Lightbulb, Loader2, ShoppingBag, SkipForward } from "lucide-react";
+import { BookOpen, Dices, Gavel, Landmark, Lightbulb, Loader2, Repeat, ShoppingBag, SkipForward } from "lucide-react";
 
 interface Board2DProps {
   players: Player[];
@@ -22,6 +22,8 @@ interface Board2DProps {
   onBuyWithLoan?: () => void;
   onAuctionCurrent: () => void;
   onEndTurn?: () => void;
+  autoRoll?: boolean;
+  onToggleAutoRoll?: () => void;
   onOpenRules: () => void;
   lastRoll: RollResult | null;
   busyAction: string | null;
@@ -77,6 +79,8 @@ export default function Board2D({
   onBuyWithLoan,
   onAuctionCurrent,
   onEndTurn,
+  autoRoll = false,
+  onToggleAutoRoll,
   onOpenRules,
   lastRoll,
   busyAction,
@@ -472,6 +476,30 @@ export default function Board2D({
                         : liveMode
                         ? "Rolar Dados"
                         : `Rolar (${me?.rolls_available ?? 0}/5)`}
+                    </span>
+                  </button>
+                )}
+
+                {onToggleAutoRoll && (
+                  <button
+                    type="button"
+                    onClick={onToggleAutoRoll}
+                    title={
+                      autoRoll
+                        ? "Auto-rolar ATIVO (clique para desligar)"
+                        : "Jogar dado automaticamente na sua vez"
+                    }
+                    className={`flex items-center justify-center gap-1 rounded-xl border px-2 sm:px-2.5 text-[10px] sm:text-xs font-extrabold transition cursor-pointer shrink-0 ${
+                      autoRoll
+                        ? "border-emerald-400 bg-emerald-500/25 text-emerald-200 shadow-md shadow-emerald-500/20"
+                        : "border-white/10 bg-slate-900/90 hover:bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    <Repeat
+                      className={`h-3.5 w-3.5 ${autoRoll ? "animate-spin" : ""}`}
+                    />
+                    <span className="hidden sm:inline">
+                      {autoRoll ? "Auto ON" : "Auto"}
                     </span>
                   </button>
                 )}

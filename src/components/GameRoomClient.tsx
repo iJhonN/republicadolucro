@@ -224,6 +224,7 @@ export default function GameRoomClient({
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [showLiveAlerts, setShowLiveAlerts] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
+  const [autoRoll, setAutoRoll] = useState(false);
   const [liveAlerts, setLiveAlerts] = useState<
     { id: string; title: string; body: string; kind: string }[]
   >([]);
@@ -972,6 +973,49 @@ export default function GameRoomClient({
     upsertAuction,
     upsertPlayer,
     upsertProperty,
+  ]);
+
+  // Jogar dado automaticamente (Auto-rolar) quando ativado pelo jogador
+  useEffect(() => {
+    if (!autoRoll || activeGame.status !== "active" || !me || busyAction !== null) {
+      return;
+    }
+    const isMyTurnNow =
+      !activeGame.current_turn_player_id ||
+      activeGame.current_turn_player_id === me.id;
+    if (!isMyTurnNow) return;
+
+    if (me.in_jail_until && new Date(me.in_jail_until).getTime() > Date.now()) {
+      setAutoRoll(false);
+      showToast("info", "Auto-rolar pausado: você está na Cadeia!");
+      return;
+    }
+
+    if (activeGame.awaiting_turn_action) {
+      const t = setTimeout(() => {
+        handleEndTurn();
+      }, 1600);
+      return () => clearTimeout(t);
+    }
+
+    if (!activeGame.live_mode && me.rolls_available <= 0) {
+      setAutoRoll(false);
+      showToast("info", "Auto-rolar pausado: sem dados disponíveis no modo Casual.");
+      return;
+    }
+
+    const t = setTimeout(() => {
+      handleRollDice();
+    }, 900);
+    return () => clearTimeout(t);
+  }, [
+    autoRoll,
+    activeGame.status,
+    activeGame.current_turn_player_id,
+    activeGame.awaiting_turn_action,
+    activeGame.live_mode,
+    me,
+    busyAction,
   ]);
 
   const ranking = useMemo(() => {
@@ -2382,6 +2426,19 @@ export default function GameRoomClient({
             onBuyWithLoan={handleBuyPropertyWithLoan}
             onAuctionCurrent={handleAuctionCurrentTile}
             onEndTurn={handleEndTurn}
+            autoRoll={autoRoll}
+            onToggleAutoRoll={() => {
+              setAutoRoll((prev) => {
+                const next = !prev;
+                showToast(
+                  next ? "success" : "info",
+                  next
+                    ? "⚡ Auto-rolar ativado! Seus dados vão rolar automaticamente na sua vez."
+                    : "Auto-rolar desativado."
+                );
+                return next;
+              });
+            }}
             onOpenRules={() => setRulesOpen(true)}
             lastRoll={lastRoll}
             busyAction={busyAction}
