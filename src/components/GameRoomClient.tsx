@@ -212,12 +212,14 @@ export default function GameRoomClient({
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [showLiveAlerts, setShowLiveAlerts] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
   const [liveAlerts, setLiveAlerts] = useState<
     { id: string; title: string; body: string; kind: string }[]
   >([]);
   const myPlayerIdRef = useRef<string | null>(null);
   const notificationsEnabledRef = useRef(false);
+  const showLiveAlertsRef = useRef(true);
   const playersRef = useRef<Player[]>(initialPlayers);
   const lastTurnIdRef = useRef<string | null>(
     initialGame.current_turn_player_id ?? null
@@ -234,7 +236,13 @@ export default function GameRoomClient({
         );
       }
     });
-    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (typeof window === "undefined") return;
+    const savedAlerts = window.localStorage.getItem("rl_live_alerts");
+    if (savedAlerts === "off") {
+      setShowLiveAlerts(false);
+      showLiveAlertsRef.current = false;
+    }
+    if (!("Notification" in window)) return;
     const saved = window.localStorage.getItem("rl_notifications");
     if (Notification.permission === "granted" && saved !== "off") {
       setNotificationsEnabled(true);
@@ -284,6 +292,8 @@ export default function GameRoomClient({
     body: string,
     kind: string
   ) {
+    if (!showLiveAlertsRef.current) return;
+
     setLiveAlerts((prev) => {
       if (prev.some((a) => a.id === id)) return prev;
       return [{ id, title, body, kind }, ...prev].slice(0, 2);
@@ -295,7 +305,7 @@ export default function GameRoomClient({
     );
     setTimeout(() => {
       setLiveAlerts((prev) => prev.filter((a) => a.id !== id));
-    }, 5500);
+    }, 4500);
 
     // Notificação nativa do celular/navegador (PWA) quando ativada
     if (
@@ -332,44 +342,39 @@ export default function GameRoomClient({
   }
 
   async function handleToggleNotifications() {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      showToast(
-        "info",
-        "Alertas dentro do jogo já estão ativos! (Seu navegador não suporta alertas externos)."
-      );
-      return;
-    }
-
-    if (notificationsEnabled) {
+    if (showLiveAlerts) {
+      setShowLiveAlerts(false);
+      showLiveAlertsRef.current = false;
+      setLiveAlerts([]);
       setNotificationsEnabled(false);
       notificationsEnabledRef.current = false;
-      window.localStorage.setItem("rl_notifications", "off");
-      showToast(
-        "info",
-        "Notificações do sistema silenciadas (alertas no jogo continuam)."
-      );
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("rl_live_alerts", "off");
+        window.localStorage.setItem("rl_notifications", "off");
+      }
+      showToast("info", "Notificações de ações ocultadas.");
       return;
     }
 
-    const perm =
-      Notification.permission === "granted"
-        ? "granted"
-        : await Notification.requestPermission();
-
-    if (perm === "granted") {
-      setNotificationsEnabled(true);
-      notificationsEnabledRef.current = true;
-      window.localStorage.setItem("rl_notifications", "on");
-      showToast(
-        "success",
-        "Notificações ativadas! Você será avisado das ações da sala."
-      );
-    } else {
-      showToast(
-        "error",
-        "Permissão negada no navegador. Os alertas visuais dentro do jogo continuam ativos!"
-      );
+    setShowLiveAlerts(true);
+    showLiveAlertsRef.current = true;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("rl_live_alerts", "on");
     }
+
+    if (typeof window !== "undefined" && "Notification" in window) {
+      const perm =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+      if (perm === "granted") {
+        setNotificationsEnabled(true);
+        notificationsEnabledRef.current = true;
+        window.localStorage.setItem("rl_notifications", "on");
+      }
+    }
+
+    showToast("success", "Notificações de ações reativadas!");
   }
 
   useEffect(() => {
@@ -1943,17 +1948,17 @@ export default function GameRoomClient({
               type="button"
               onClick={handleToggleNotifications}
               title={
-                notificationsEnabled
-                  ? "Notificações ativadas (clique para silenciar)"
-                  : "Ativar notificações de ações dos jogadores"
+                showLiveAlerts
+                  ? "Notificações visíveis (clique para ocultar/silenciar)"
+                  : "Notificações ocultas (clique para mostrar)"
               }
               className={`inline-flex items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
-                notificationsEnabled
+                showLiveAlerts
                   ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
                   : "border-white/10 bg-slate-900 text-slate-400 hover:text-white"
               }`}
             >
-              {notificationsEnabled ? (
+              {showLiveAlerts ? (
                 <Bell className="h-3.5 w-3.5" />
               ) : (
                 <BellOff className="h-3.5 w-3.5" />
@@ -2011,34 +2016,45 @@ export default function GameRoomClient({
         </div>
       )}
 
-      {/* Notificações ao vivo de ações de outros jogadores */}
-      {liveAlerts.length > 0 && (
+      {/* Notificações ao vivo de ações (canto inferior esquerdo, sem cobrir header, abas ou chat) */}
+      {showLiveAlerts && liveAlerts.length > 0 && (
         <div
-          style={{ right: "max(0.75rem, env(safe-area-inset-right))" }}
-          className="fixed top-[calc(3.5rem+env(safe-area-inset-top))] z-50 w-[min(320px,calc(100vw-1.5rem))] space-y-2 pointer-events-none"
+          style={{ left: "max(0.75rem, env(safe-area-inset-left))" }}
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] landscape:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] lg:bottom-4 z-40 w-[min(300px,calc(100vw-5.5rem))] space-y-1.5 pointer-events-none"
         >
           {liveAlerts.map((alert) => (
             <div
               key={alert.id}
-              className="pointer-events-auto rounded-2xl border border-emerald-400/35 bg-[#0d1629]/95 backdrop-blur-xl px-3.5 py-2.5 shadow-2xl shadow-black/70 flex items-start justify-between gap-2"
+              className="pointer-events-auto rounded-2xl border border-emerald-400/35 bg-[#0d1629]/95 backdrop-blur-xl px-3 py-2 shadow-2xl shadow-black/70 flex items-start justify-between gap-2"
             >
               <div className="min-w-0 space-y-0.5">
                 <p className="text-[11px] font-extrabold text-emerald-300 truncate">
                   🔔 {alert.title}
                 </p>
-                <p className="text-[11px] text-slate-200 leading-snug line-clamp-2">
+                <p className="text-[10px] text-slate-200 leading-snug line-clamp-2">
                   {alert.body}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setLiveAlerts((prev) => prev.filter((a) => a.id !== alert.id))
-                }
-                className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleNotifications}
+                  title="Ocultar todas as notificações"
+                  className="text-slate-400 hover:text-amber-300 cursor-pointer p-0.5"
+                >
+                  <BellOff className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLiveAlerts((prev) => prev.filter((a) => a.id !== alert.id))
+                  }
+                  title="Fechar"
+                  className="text-slate-400 hover:text-white cursor-pointer p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
