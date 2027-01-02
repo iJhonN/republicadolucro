@@ -209,6 +209,10 @@ export default function GameRoomClient({
   const [emojiModalOpen, setEmojiModalOpen] = useState(false);
   const [myFriends, setMyFriends] = useState<FriendItem[]>([]);
   const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>([]);
+  const [offerPriceInput, setOfferPriceInput] = useState<string>("");
+  const [activeStatInfo, setActiveStatInfo] = useState<
+    "treasury" | "balance" | "dirty" | "reputation" | "influence" | "legacy" | null
+  >(null);
   const [hideRotateHint, setHideRotateHint] = useState(false);
   const [whileAway, setWhileAway] = useState<WhileAwaySummary | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
@@ -1352,6 +1356,61 @@ export default function GameRoomClient({
     }
   }
 
+  async function handleMakePropertyOffer(tileIndex: number, suggestedPrice: number) {
+    const raw = Number(offerPriceInput);
+    const amount = raw > 0 ? raw : suggestedPrice;
+    setBusyAction(`offer-${tileIndex}`);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("make_property_offer", {
+        p_game_id: activeGame.id,
+        p_tile_index: tileIndex,
+        p_price: amount,
+      });
+      if (error) throw error;
+      const res = data as {
+        instant?: boolean;
+        accepted?: boolean;
+        message?: string;
+      };
+      setOfferPriceInput("");
+      if (res.accepted) {
+        playSound("coin");
+        const [pRes, prRes] = await Promise.all([
+          supabase
+            .from("players")
+            .select("*")
+            .eq("game_id", activeGame.id)
+            .order("turn_order", { ascending: true }),
+          supabase
+            .from("properties")
+            .select("*")
+            .eq("game_id", activeGame.id),
+        ]);
+        if (pRes.data) {
+          for (const pl of pRes.data as Player[]) upsertPlayer(pl);
+        }
+        if (prRes.data) {
+          for (const pr of prRes.data as Property[]) upsertProperty(pr);
+        }
+        showToast("success", res.message ?? "Oferta aceita! Imóvel agora é seu.");
+      } else {
+        playSound("notify");
+        showToast(
+          res.instant ? "info" : "success",
+          res.message ?? "Oferta processada!"
+        );
+      }
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao enviar oferta."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleSendMessage(e: React.FormEvent) {
     e.preventDefault();
     if (!me || !chatInput.trim()) return;
@@ -1948,13 +2007,20 @@ export default function GameRoomClient({
                   <Copy className="h-2.5 w-2.5" />
                 )}
               </button>
-              <span
-                className="hidden xl:inline-flex items-center gap-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 shrink-0"
-                title="Cofre Público da cidade"
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveStatInfo((prev) =>
+                    prev === "treasury" ? null : "treasury"
+                  )
+                }
+                onMouseEnter={() => setActiveStatInfo("treasury")}
+                onMouseLeave={() => setActiveStatInfo(null)}
+                className="hidden xl:inline-flex items-center gap-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 hover:border-emerald-400/50 transition cursor-pointer shrink-0"
               >
                 <Landmark className="h-3 w-3" />
                 {formatMoney(activeGame.treasury)}
-              </span>
+              </button>
             </div>
           </div>
 
@@ -1971,52 +2037,94 @@ export default function GameRoomClient({
                 >
                   {me.avatar_emoji}
                 </button>
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-extrabold text-emerald-300"
-                  title="Dinheiro limpo"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStatInfo((prev) =>
+                      prev === "balance" ? null : "balance"
+                    )
+                  }
+                  onMouseEnter={() => setActiveStatInfo("balance")}
+                  onMouseLeave={() => setActiveStatInfo(null)}
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-400/60 px-2.5 py-0.5 font-extrabold text-emerald-300 transition cursor-pointer"
                 >
                   <Coins className="h-3 w-3" />
                   {formatMoney(me.balance)}
-                </span>
+                </button>
                 {me.dirty_money > 0 && (
-                  <span
-                    className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] text-red-300 font-bold"
-                    title="Dinheiro sujo"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveStatInfo((prev) =>
+                        prev === "dirty" ? null : "dirty"
+                      )
+                    }
+                    onMouseEnter={() => setActiveStatInfo("dirty")}
+                    onMouseLeave={() => setActiveStatInfo(null)}
+                    className="rounded-full border border-red-500/30 bg-red-500/10 hover:border-red-400/60 px-2 py-0.5 text-[11px] text-red-300 font-bold transition cursor-pointer"
                   >
                     Sujo: {formatMoney(me.dirty_money)}
-                  </span>
+                  </button>
                 )}
-                <span
-                  className="inline-flex xl:hidden items-center gap-1 rounded-full bg-slate-900/90 border border-white/10 px-2 py-0.5 text-[11px] text-emerald-300/90"
-                  title="Cofre Público"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStatInfo((prev) =>
+                      prev === "treasury" ? null : "treasury"
+                    )
+                  }
+                  onMouseEnter={() => setActiveStatInfo("treasury")}
+                  onMouseLeave={() => setActiveStatInfo(null)}
+                  className="inline-flex xl:hidden items-center gap-1 rounded-full bg-slate-900/90 border border-white/10 hover:border-emerald-400/50 px-2 py-0.5 text-[11px] text-emerald-300/90 transition cursor-pointer"
                 >
                   <Landmark className="h-3 w-3" />
                   {formatMoney(activeGame.treasury)}
-                </span>
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0 text-slate-200">
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 px-2 py-0.5"
-                  title="Reputação"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStatInfo((prev) =>
+                      prev === "reputation" ? null : "reputation"
+                    )
+                  }
+                  onMouseEnter={() => setActiveStatInfo("reputation")}
+                  onMouseLeave={() => setActiveStatInfo(null)}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 hover:border-sky-400/60 px-2 py-0.5 transition cursor-pointer"
                 >
                   <Shield className="h-3 w-3 text-sky-400" />
                   <span className="font-bold">{me.reputation}</span>
-                </span>
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 px-2 py-0.5"
-                  title="Influência"
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStatInfo((prev) =>
+                      prev === "influence" ? null : "influence"
+                    )
+                  }
+                  onMouseEnter={() => setActiveStatInfo("influence")}
+                  onMouseLeave={() => setActiveStatInfo(null)}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 border border-white/10 hover:border-violet-400/60 px-2 py-0.5 transition cursor-pointer"
                 >
                   <Sparkles className="h-3 w-3 text-violet-400" />
                   <span className="font-bold">{me.influence}</span>
-                </span>
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 font-extrabold text-amber-300"
-                  title="Legado (Patrimônio + Reputação + Influência)"
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStatInfo((prev) =>
+                      prev === "legacy" ? null : "legacy"
+                    )
+                  }
+                  onMouseEnter={() => setActiveStatInfo("legacy")}
+                  onMouseLeave={() => setActiveStatInfo(null)}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 hover:border-amber-400/70 px-2.5 py-0.5 font-extrabold text-amber-300 transition cursor-pointer"
                 >
                   <Trophy className="h-3 w-3" />
                   {myLegacy}
-                </span>
+                </button>
               </div>
             </div>
           )}
@@ -2098,6 +2206,49 @@ export default function GameRoomClient({
           </div>
         </div>
       </header>
+
+      {/* Explicação flutuante dos indicadores do cabeçalho (hover no PC / clique no celular) */}
+      {activeStatInfo && (
+        <div className="fixed top-[calc(3.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[min(360px,calc(100vw-1.5rem))] px-2">
+          <div className="rounded-2xl border border-amber-400/35 bg-[#0b1326]/95 backdrop-blur-xl p-3.5 shadow-2xl shadow-black/80 flex items-start justify-between gap-2.5">
+            <div className="space-y-1 text-xs">
+              <p className="font-extrabold text-amber-300">
+                {activeStatInfo === "treasury"
+                  ? "🏛️ Cofre Público da Cidade"
+                  : activeStatInfo === "balance"
+                  ? "🪙 Dinheiro Limpo (Saldo)"
+                  : activeStatInfo === "dirty"
+                  ? "💸 Dinheiro Sujo"
+                  : activeStatInfo === "reputation"
+                  ? "🛡️ Reputação (0 a 100)"
+                  : activeStatInfo === "influence"
+                  ? "✨ Influência"
+                  : "🏆 Legado (Pontuação de Vitória)"}
+              </p>
+              <p className="text-[11px] text-slate-200 leading-relaxed">
+                {activeStatInfo === "treasury"
+                  ? "Arrecadado pela cidade em impostos, taxas e fianças. O Prefeito usa o Cofre Público para pagar obras e licitações."
+                  : activeStatInfo === "balance"
+                  ? "Seu dinheiro oficial em caixa. Usado para comprar imóveis, evoluir construções, dar lances em leilões e pagar aluguéis."
+                  : activeStatInfo === "dirty"
+                  ? "Dinheiro obtido em esquemas ilegais. Precisa ser lavado na aba Crime antes de virar dinheiro limpo sem risco de prisão."
+                  : activeStatInfo === "reputation"
+                  ? "Sua imagem na cidade. Sobe ao quitar empréstimos e jogar limpo; cai se for condenado no Tribunal. Serve de desempate nas eleições e conta no Legado."
+                  : activeStatInfo === "influence"
+                  ? "Seu peso político e de mercado. Ganhe comprando imóveis (+2), evoluindo construções (+3) e ocupando cargos públicos. Soma no seu Legado!"
+                  : "Pontuação final que decide o campeão da temporada! Soma seu Patrimônio (saldo + imóveis) + Reputação + Influência."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveStatInfo(null)}
+              className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Toast flutuante */}
       {toast && (
@@ -2373,6 +2524,39 @@ export default function GameRoomClient({
                             )
                           </button>
                         )}
+                      </div>
+                    )}
+
+                    {me && inspectedProp.owner_id !== me.id && !inspectedProp.is_mortgaged && (
+                      <div className="w-full pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={100}
+                          step={100}
+                          value={offerPriceInput}
+                          onChange={(e) => setOfferPriceInput(e.target.value)}
+                          placeholder={`Oferta (ex: ${Math.round(
+                            inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
+                          )})`}
+                          className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMakePropertyOffer(
+                              inspectedTile.index,
+                              Math.round(
+                                inspectedTile.price *
+                                  (1 + inspectedProp.level * 0.55) *
+                                  1.25
+                              )
+                            )
+                          }
+                          disabled={busyAction !== null}
+                          className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
+                        >
+                          💰 Fazer Oferta
+                        </button>
                       </div>
                     )}
                   </>
@@ -2728,6 +2912,39 @@ export default function GameRoomClient({
                               )
                             </button>
                           )}
+                        </div>
+                      )}
+
+                      {me && inspectedProp.owner_id !== me.id && !inspectedProp.is_mortgaged && (
+                        <div className="w-full pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={100}
+                            step={100}
+                            value={offerPriceInput}
+                            onChange={(e) => setOfferPriceInput(e.target.value)}
+                            placeholder={`Oferta (ex: ${Math.round(
+                              inspectedTile.price * (1 + inspectedProp.level * 0.55) * 1.25
+                            )})`}
+                            className="flex-1 min-w-[120px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleMakePropertyOffer(
+                                inspectedTile.index,
+                                Math.round(
+                                  inspectedTile.price *
+                                    (1 + inspectedProp.level * 0.55) *
+                                    1.25
+                                )
+                              )
+                            }
+                            disabled={busyAction !== null}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
+                          >
+                            💰 Fazer Oferta
+                          </button>
                         </div>
                       )}
                     </>

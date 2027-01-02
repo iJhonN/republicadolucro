@@ -162,7 +162,7 @@ export interface Contract {
   game_id: string;
   party_a: string;
   party_b: string;
-  kind: "property_sale" | "rent_waiver" | "friend_loan";
+  kind: "property_sale" | "property_offer" | "rent_waiver" | "friend_loan";
   is_formal: boolean;
   terms: Record<string, unknown>;
   status: "pending" | "active" | "completed" | "broken";

@@ -1077,6 +1077,8 @@ export default function MarketPanel({
                 const title =
                   c.kind === "property_sale"
                     ? `Venda de ${BOARD_TILES[Number(c.terms.tile_index ?? 0)]?.name ?? "Imóvel"} por ${formatMoney(Number(c.terms.price ?? 0))}`
+                    : c.kind === "property_offer"
+                    ? `💰 Oferta por ${BOARD_TILES[Number(c.terms.tile_index ?? 0)]?.name ?? "Imóvel"}: ${formatMoney(Number(c.terms.price ?? 0))}`
                     : c.kind === "rent_waiver"
                     ? `Isenção de aluguel (${Number(c.terms.days ?? 3)}d) • ${formatMoney(Number(c.terms.price ?? 0))}`
                     : `${c.is_formal ? "Empréstimo Formal" : "Empréstimo de Boca"} de ${formatMoney(Number(c.terms.amount ?? 0))}`;
