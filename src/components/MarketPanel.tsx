@@ -836,11 +836,23 @@ export default function MarketPanel({
 
                     {a.kind === "english" && (
                       <p className="text-[11px] text-slate-300">
-                        Maior lance:{" "}
-                        <strong className="text-emerald-300">
-                          {formatMoney(a.current_bid)}
-                        </strong>{" "}
-                        {a.leader_id ? `(${playerName(a.leader_id)})` : "(sem lances)"}
+                        {a.leader_id ? (
+                          <>
+                            Maior lance:{" "}
+                            <strong className="text-emerald-300">
+                              {formatMoney(a.current_bid)}
+                            </strong>{" "}
+                            ({playerName(a.leader_id)})
+                          </>
+                        ) : (
+                          <>
+                            Lance inicial:{" "}
+                            <strong className="text-amber-300">
+                              {formatMoney(a.starting_price)}
+                            </strong>{" "}
+                            (sem lances ainda)
+                          </>
+                        )}
                       </p>
                     )}
 
@@ -866,7 +878,7 @@ export default function MarketPanel({
                           <input
                             type="number"
                             placeholder={
-                              a.kind === "sealed"
+                              a.kind === "sealed" || !a.leader_id
                                 ? `>= ${a.starting_price}`
                                 : `> ${a.current_bid}`
                             }
